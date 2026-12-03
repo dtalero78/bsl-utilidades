@@ -405,10 +405,11 @@
                     // No es un error del paciente ni algo que se arregle reintentando:
                     // falta el pago. Antes acá se mostraba "enviado exitosamente" y se le
                     // mandaba un PDF mutilado, así que el paciente recargaba sin entender.
-                    // Daniel, 10-nov-2026: sin aviso ni botón, el PDF con el sello rojo se
-                    // descarga solo (encabezado y datos; sin concepto, resultados ni firmas).
-                    // La página del certificado muestra su propia espera y lo baja. Solo con
-                    // el link que trae el id, nunca buscando por cédula.
+                    // Daniel, 10-nov-2026: sin aviso ni botón, se va directo al certificado
+                    // con el sello rojo (encabezado y datos; sin concepto, resultados ni firmas).
+                    // Daniel, 3-dic-2026: ya no se descarga un PDF; esa ruta abre la vista del
+                    // certificado en un enlace firmado de 1 hora (ver vista_certificado.py).
+                    // Solo con el link que trae el id, nunca buscando por cédula.
                     window.location.replace('/generar-certificado-desde-wix/' + encodeURIComponent(historiaId) + '?quedar=1');
                     return;
                 } else {
