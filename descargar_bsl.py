@@ -36,6 +36,7 @@ except locale.Error:
         except locale.Error:
             pass  # Fallback: usar diccionario manual
 from do_spaces_uploader import subir_imagen_a_do_spaces
+import vista_certificado
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from push_notifications import register_push_token, send_new_message_notification
@@ -5363,10 +5364,48 @@ def generar_certificado_desde_wix(wix_id):
     datos_hc = obtener_datos_historia_clinica_postgres(wix_id)
     tenant_id = datos_hc.get('tenant_id') if datos_hc else None
     marca = marca_certificado_de_request()
+
+    # Sin pago: en vez de descargar el PDF, se abre la vista del certificado (con el
+    # sello rojo) en un enlace firmado de 1 hora. Con pago, sigue el PDF de siempre.
+    # Ver vista_certificado.py.
+    if vista_certificado.va_a_la_vista(datos_hc, determinar_mostrar_sin_soporte):
+        print(f"👁️ Orden {wix_id} sin pago — se abre la vista del certificado en vez del PDF")
+        return redirect(vista_certificado.url_vista(app.secret_key, wix_id, marca=marca))
     logo_url = obtener_logo_tenant(marca or tenant_id)
 
     # Mostrar página de loader
     return render_template('certificado_loader.html', wix_id=wix_id, logo_url=logo_url, marca=marca or '')
+
+
+@app.route("/ver-certificado/<wix_id>", methods=["GET"])
+def ver_certificado(wix_id):
+    """
+    Vista del certificado de una orden sin pago (con el sello rojo), en vez del PDF.
+    Solo con el enlace firmado que arma /generar-certificado-desde-wix; vence en 1 hora.
+    Es la misma página que Puppeteer convierte en PDF, así que se ve igual.
+    """
+    if not vista_certificado.verificar(app.secret_key, wix_id,
+                                       request.args.get('exp'), request.args.get('firma')):
+        html_vencido = """<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enlace vencido</title>
+<style>body{font-family:Arial,sans-serif;max-width:480px;margin:60px auto;padding:0 20px;text-align:center;color:#333}</style>
+</head><body>
+<h2>Este enlace ya venció</h2>
+<p>Por seguridad, la vista del certificado dura 1 hora.
+Vuelve a abrir el link de tu certificado para verlo de nuevo.</p>
+</body></html>"""
+        resp = make_response(html_vencido, 403)
+        resp.headers['Content-Type'] = 'text/html; charset=utf-8'
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+
+    resp = make_response(preview_certificado_html(wix_id))
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    return resp
 
 
 @app.route("/generar-certificado-desde-wix-puppeteer/<wix_id>", methods=["GET", "OPTIONS"])
