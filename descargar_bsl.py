@@ -2016,6 +2016,49 @@ def obtener_parcial_orina_postgres(orden_id):
         return None
 
 
+def obtener_observacion_panel_drogas_postgres(orden_id):
+    """
+    Solo la observación del panel de drogas (laboratorios.toxicologia_observaciones), que es lo único
+    del panel que va al certificado. El resultado de cada sustancia nunca se imprime.
+    Devuelve el texto o None.
+    """
+    if not orden_id:
+        return None
+    try:
+        import psycopg2
+
+        postgres_password = os.getenv("POSTGRES_PASSWORD")
+        if not postgres_password:
+            return None
+
+        conn = psycopg2.connect(
+            host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
+            port=int(os.getenv("POSTGRES_PORT", "25060")),
+            user=os.getenv("POSTGRES_USER", "doadmin"),
+            password=postgres_password,
+            database=os.getenv("POSTGRES_DB", "defaultdb"),
+            sslmode="require"
+        )
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT toxicologia_observaciones
+            FROM laboratorios
+            WHERE orden_id = %s AND tipo_prueba = 'PANEL_DROGAS'
+            ORDER BY updated_at DESC LIMIT 1;
+        """, (orden_id,))
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+        if not row or not row[0] or not str(row[0]).strip():
+            return None
+        return str(row[0]).strip()
+    except ImportError:
+        return None
+    except Exception as e:
+        print(f"❌ [PostgreSQL] Error al consultar la observación del panel de drogas: {e}")
+        return None
+
+
 def obtener_panel_drogas_postgres(orden_id):
     """
     Consulta el panel de drogas desde 'laboratorios' (tipo_prueba='PANEL_DROGAS').
@@ -5985,9 +6028,15 @@ def api_generar_certificado_pdf(wix_id):
                     descripcion = datos_orina['descripcion']
                 else:
                     continue
-            # Panel de drogas: nunca imprimir resultados en el certificado
+            # Panel de drogas: nunca el resultado de cada sustancia. Solo la observación que escribe el
+            # laboratorio a mano (Daniel, 21-dic-2026: «debería ir en observaciones para la empresa»);
+            # sin observación, el ítem no sale
             elif "PANEL DE DROGAS" in examen.upper() or "PANEL DROGAS" in examen.upper():
-                continue
+                observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
+                if observacion_drogas:
+                    descripcion = observacion_drogas
+                else:
+                    continue
             # Si es voximetría y hay datos, usar concepto + interpretación de la BD
             elif "VOXIMETR" in examen.upper():
                 if datos_voximetria:
@@ -7111,9 +7160,15 @@ def preview_certificado_html(wix_id):
                     descripcion = datos_orina['descripcion']
                 else:
                     continue
-            # Panel de drogas: nunca imprimir resultados en el certificado
+            # Panel de drogas: nunca el resultado de cada sustancia. Solo la observación que escribe el
+            # laboratorio a mano (Daniel, 21-dic-2026: «debería ir en observaciones para la empresa»);
+            # sin observación, el ítem no sale
             elif "PANEL DE DROGAS" in examen.upper() or "PANEL DROGAS" in examen.upper():
-                continue
+                observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
+                if observacion_drogas:
+                    descripcion = observacion_drogas
+                else:
+                    continue
             # Si es voximetría y hay datos, usar concepto + interpretación de la BD
             elif "VOXIMETR" in examen.upper():
                 if datos_voximetria:
