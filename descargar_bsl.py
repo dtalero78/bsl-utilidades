@@ -2037,14 +2037,18 @@ def obtener_observacion_panel_drogas_postgres(orden_id):
             user=os.getenv("POSTGRES_USER", "doadmin"),
             password=postgres_password,
             database=os.getenv("POSTGRES_DB", "defaultdb"),
-            sslmode="require"
+            sslmode="require",
+            connect_timeout=5
         )
         cur = conn.cursor()
         cur.execute("""
             SELECT toxicologia_observaciones
             FROM laboratorios
             WHERE orden_id = %s AND tipo_prueba = 'PANEL_DROGAS'
-            ORDER BY updated_at DESC LIMIT 1;
+              AND deleted_at IS NULL
+              AND COALESCE(TRIM(toxicologia_observaciones), '') <> ''
+            ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST
+            LIMIT 1;
         """, (orden_id,))
         row = cur.fetchone()
         cur.close()
