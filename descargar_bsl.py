@@ -2016,6 +2016,12 @@ def obtener_parcial_orina_postgres(orden_id):
         return None
 
 
+def es_examen_panel_drogas(nombre_examen):
+    """Nombres con que llega el panel de drogas en la lista de exámenes de la orden."""
+    nombre = str(nombre_examen or '').upper()
+    return 'DROGAS' in nombre or 'TOXICOLOG' in nombre
+
+
 def obtener_observacion_panel_drogas_postgres(orden_id):
     """
     Solo la observación del panel de drogas (laboratorios.toxicologia_observaciones), que es lo único
@@ -6035,7 +6041,7 @@ def api_generar_certificado_pdf(wix_id):
             # Panel de drogas: nunca el resultado de cada sustancia. Solo la observación que escribe el
             # laboratorio a mano (Daniel, 21-dic-2026: «debería ir en observaciones para la empresa»);
             # sin observación, el ítem no sale
-            elif "PANEL DE DROGAS" in examen.upper() or "PANEL DROGAS" in examen.upper():
+            elif es_examen_panel_drogas(examen):
                 observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
                 if observacion_drogas:
                     descripcion = observacion_drogas
@@ -6075,6 +6081,16 @@ def api_generar_certificado_pdf(wix_id):
                 "examen": examen,
                 "descripcion": descripcion
             })
+
+        # El laboratorio a veces registra el panel de drogas en una orden que no lo trae en la lista
+        # de exámenes (la mitad de los casos, dic-2026). Su observación sale igual.
+        if not any(es_examen_panel_drogas(e) for e in examenes_normalizados):
+            observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
+            if observacion_drogas:
+                resultados_generales.append({
+                    "examen": "PANEL DE DROGAS",
+                    "descripcion": observacion_drogas
+                })
 
         # Recomendaciones médicas: solo usar texto genérico si el paciente fue atendido
         recomendaciones = datos_wix.get('mdRecomendacionesMedicasAdicionales', '')
@@ -7167,7 +7183,7 @@ def preview_certificado_html(wix_id):
             # Panel de drogas: nunca el resultado de cada sustancia. Solo la observación que escribe el
             # laboratorio a mano (Daniel, 21-dic-2026: «debería ir en observaciones para la empresa»);
             # sin observación, el ítem no sale
-            elif "PANEL DE DROGAS" in examen.upper() or "PANEL DROGAS" in examen.upper():
+            elif es_examen_panel_drogas(examen):
                 observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
                 if observacion_drogas:
                     descripcion = observacion_drogas
@@ -7207,6 +7223,16 @@ def preview_certificado_html(wix_id):
                 "examen": examen,
                 "descripcion": descripcion
             })
+
+        # El laboratorio a veces registra el panel de drogas en una orden que no lo trae en la lista
+        # de exámenes (la mitad de los casos, dic-2026). Su observación sale igual.
+        if not any(es_examen_panel_drogas(e) for e in examenes_normalizados):
+            observacion_drogas = obtener_observacion_panel_drogas_postgres(datos_wix.get('_id', ''))
+            if observacion_drogas:
+                resultados_generales.append({
+                    "examen": "PANEL DE DROGAS",
+                    "descripcion": observacion_drogas
+                })
 
         # Recomendaciones médicas: solo usar texto genérico si el paciente fue atendido
         recomendaciones = datos_wix.get('mdRecomendacionesMedicasAdicionales', '')
