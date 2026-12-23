@@ -1336,7 +1336,7 @@ TENANT_BSL_DEFAULTS = {
     "secondary_logo_url": "https://bsl-utilidades-yp78a.ondigitalocean.app/static/medstar-logo.png",
     "qr_url": "https://bsl-utilidades-yp78a.ondigitalocean.app/images/qr-validacion.jpg",
     "tenant_nombre": "BIENESTAR Y SALUD LABORAL SAS",
-    "tenant_nit": "901175816-2",
+    "tenant_nit": "900.844.030-8",
     "tenant_licencia": "64 del 10-01-2017",
     "tenant_distintivo": "Sede norte DHSS0244914",
     "tenant_direccion": "Calle 134 # 7-83 cons 233, Bogotá D.C.",
