@@ -626,6 +626,7 @@ app.secret_key = os.getenv('FLASK_SECRET_KEY', os.urandom(24).hex())
 # ============================================================================
 
 from chat_whatsapp import chat_bp, register_socketio_handlers, set_socketio_instance
+import whatsapp_meta_315
 
 # Registrar el Blueprint del chat
 app.register_blueprint(chat_bp)
@@ -7866,14 +7867,15 @@ def enviar_certificado_whatsapp():
             twilio_whatsapp_from = creds['whatsapp_from']
             print(f"🔑 Twilio credenciales: {creds['source']} (from={twilio_whatsapp_from})")
 
-            if not twilio_account_sid or not twilio_auth_token:
+            # Línea 315 → Meta Cloud API si WHATSAPP_PROVIDER_315=meta (por defecto twilio).
+            proveedor_whatsapp = whatsapp_meta_315.proveedor_para_envio(twilio_whatsapp_from)
+
+            if proveedor_whatsapp == 'twilio' and (not twilio_account_sid or not twilio_auth_token):
                 print(f"❌ Credenciales de Twilio no configuradas para tenant {tenant_id_paciente}")
                 return jsonify({
                     "success": False,
                     "message": "Error de configuración del servicio de WhatsApp"
                 }), 500
-
-            twilio_client = TwilioClient(twilio_account_sid, twilio_auth_token)
 
             # Formatear número de destino
             formatted_number = celular
@@ -7887,7 +7889,20 @@ def enviar_certificado_whatsapp():
             # Si el tenant no tiene template configurado, fallback a free-text + media (zero-regression).
             template_sid = (creds.get('templates') or {}).get('certificado_pdf_media')
 
-            if template_sid:
+            if proveedor_whatsapp == 'meta':
+                # Sin respaldo por Twilio: el número ya no está ahí. Si falta plantilla,
+                # variable o credencial, falla con error claro (MetaError).
+                if not template_sid:
+                    raise whatsapp_meta_315.MetaError("la línea 315 por Meta necesita la plantilla certificado_pdf_media")
+                sid_mensaje = whatsapp_meta_315.enviar_plantilla(
+                    formatted_number,
+                    template_sid,
+                    {"1": nombre_completo, "2": cedula, "3": certificado_url},
+                    nombre_documento=f"Certificado_{cedula}.pdf",
+                )
+                print(f"✅ Certificado enviado por Meta (línea 315) via plantilla {template_sid}. id: {sid_mensaje}")
+            elif template_sid:
+                twilio_client = TwilioClient(twilio_account_sid, twilio_auth_token)
                 message = twilio_client.messages.create(
                     from_=twilio_whatsapp_from,
                     to=formatted_number,
@@ -7899,8 +7914,10 @@ def enviar_certificado_whatsapp():
                     })
                 )
                 print(f"✅ Certificado enviado via template {template_sid}. SID: {message.sid}")
+                sid_mensaje = message.sid
             else:
                 print(f"⚠️  Tenant {tenant_id_paciente} sin template certificado_pdf_media — fallback a free-text")
+                twilio_client = TwilioClient(twilio_account_sid, twilio_auth_token)
                 message = twilio_client.messages.create(
                     from_=twilio_whatsapp_from,
                     to=formatted_number,
@@ -7908,6 +7925,7 @@ def enviar_certificado_whatsapp():
                     media_url=[certificado_url]
                 )
                 print(f"✅ Certificado enviado exitosamente por WhatsApp via Twilio. SID: {message.sid}")
+                sid_mensaje = message.sid
 
             # Guardar mensaje en base de datos para que aparezca en BSL-PLATAFORMA
             try:
@@ -7950,7 +7968,7 @@ def enviar_certificado_whatsapp():
                 cur.execute("""
                     INSERT INTO mensajes_whatsapp (conversacion_id, contenido, direccion, sid_twilio, tipo_mensaje, media_url, timestamp, tenant_id)
                     VALUES (%s, %s, 'saliente', %s, 'document', %s, NOW(), %s)
-                """, (conversacion_id, mensaje_whatsapp, message.sid, certificado_url, tenant_id_paciente))
+                """, (conversacion_id, mensaje_whatsapp, sid_mensaje, certificado_url, tenant_id_paciente))
 
                 conn.commit()
                 cur.close()
