@@ -944,6 +944,80 @@ def incrustar_imagen_spaces(url, que="imagen"):
         return url
 
 
+def texto_acompanante(acompanante, nombre, parentesco, telefono):
+    """Texto del acompañante para el certificado (formularios.acompanante*, migración 0044 de la
+    plataforma). Sin respuesta (formulario anterior a la pregunta) dice "No registrado", nunca "No"."""
+    r = str(acompanante or "").strip().upper()
+    if r == "NO":
+        return "Sin acompañante"
+    if r != "SI":
+        return "No registrado"
+    nombre = str(nombre or "").strip()
+    parentesco = str(parentesco or "").strip()
+    telefono = str(telefono or "").strip()
+    quien = f"{nombre} ({parentesco})" if nombre and parentesco else (nombre or parentesco)
+    partes = [x for x in [quien, f"Tel. {telefono}" if telefono else ""] if x]
+    return "Sí: " + " · ".join(partes) if partes else "Sí (sin datos)"
+
+
+def obtener_residencia_y_acompanante(orden_id):
+    """Dirección del paciente y acompañante para el certificado (Daniel, 28-dic-2026: una revisión
+    pidió que se vean). Salen del formulario de la orden. Nunca lanza: si algo falla, el certificado
+    sale igual, con la dirección vacía y el acompañante "No registrado".
+
+    Devuelve {'direccion_paciente': str, 'acompanante_paciente': str}.
+    """
+    vacio = {"direccion_paciente": "", "acompanante_paciente": "No registrado"}
+    if not orden_id or not os.getenv("POSTGRES_PASSWORD"):
+        return vacio
+    try:
+        import psycopg2
+        conn = psycopg2.connect(
+            host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
+            port=int(os.getenv("POSTGRES_PORT", "25060")),
+            user=os.getenv("POSTGRES_USER", "doadmin"),
+            password=os.getenv("POSTGRES_PASSWORD"),
+            database=os.getenv("POSTGRES_DB", "defaultdb"),
+            sslmode="require",
+            connect_timeout=10,
+        )
+        try:
+            cur = conn.cursor()
+            # El formulario de ESTA orden; si no tiene, el más reciente de la misma persona en la
+            # misma IPS (como obtener_datos_formulario_postgres, pero sin cruzar de IPS).
+            # IS TRUE: un wix_id NULL no puede ganarle a la orden exacta (NULL va primero en DESC).
+            donde = """
+                FROM formularios f, (SELECT "numeroId", tenant_id FROM "HistoriaClinica" WHERE _id = %s LIMIT 1) o
+                WHERE f.deleted_at IS NULL
+                  AND f.tenant_id = o.tenant_id
+                  AND (f.wix_id = %s OR f.numero_id = o."numeroId")
+                ORDER BY (f.wix_id = %s) IS TRUE DESC, COALESCE(f.updated_at, f.fecha_registro) DESC
+                LIMIT 1
+            """
+            try:
+                cur.execute("SELECT f.direccion, f.acompanante, f.acompanante_nombre, f.acompanante_parentesco, f.acompanante_telefono "
+                            + donde, (orden_id, orden_id, orden_id))
+                fila = cur.fetchone()
+            except psycopg2.errors.UndefinedColumn:
+                # La plataforma todavía no corrió la migración 0044: solo la dirección.
+                conn.rollback()
+                cur.execute("SELECT f.direccion, NULL, NULL, NULL, NULL " + donde, (orden_id, orden_id, orden_id))
+                fila = cur.fetchone()
+            cur.close()
+        finally:
+            conn.close()
+        if not fila:
+            return vacio
+        direccion, acompanante, nombre, parentesco, telefono = fila
+        return {
+            "direccion_paciente": str(direccion or "").strip(),
+            "acompanante_paciente": texto_acompanante(acompanante, nombre, parentesco, telefono),
+        }
+    except Exception as e:
+        print(f"⚠️  No se pudo leer dirección/acompañante de {orden_id}: {e}")
+        return vacio
+
+
 def obtener_datos_formulario_postgres(wix_id):
     """
     Obtiene TODOS los datos del formulario desde PostgreSQL usando el wix_id.
@@ -3866,6 +3940,9 @@ def generar_certificado_medico():
         datos_certificado["ocultar_visiometria"] = bool(_cfg_cert.get("ocultar_visiometria", False))
         datos_certificado["ocultar_adc"] = bool(_cfg_cert.get("ocultar_adc", False))
 
+        # Dirección del paciente y acompañante (del formulario de la orden)
+        datos_certificado.update(obtener_residencia_y_acompanante(data.get("wix_id")))
+
         # Renderizar template HTML
         print("🎨 Renderizando plantilla HTML...")
         html_content = render_template("certificado_medico.html", **datos_certificado)
@@ -4193,6 +4270,9 @@ def generar_certificado_medico_puppeteer():
         # 4. Firma del paciente - Ya no se descarga (QR estático en template)
         # El QR de validación está embebido en el template como qr-validacion.jpg
         print(f"ℹ️  Firma paciente: QR estático en template")
+
+        # Dirección del paciente y acompañante (del formulario de la orden)
+        datos_certificado.update(obtener_residencia_y_acompanante(data.get("wix_id")))
 
         # Renderizar template HTML (ahora con imágenes ya procesadas a DO Spaces)
         print("🎨 Renderizando plantilla HTML...")
@@ -7431,6 +7511,9 @@ def preview_certificado_html(wix_id):
             datos_certificado["prueba_ojos"], datos_certificado["fotos_ojos"] = None, []
         else:
             datos_certificado["prueba_ojos"], datos_certificado["fotos_ojos"] = obtener_prueba_ojos_postgres(wix_id)
+
+        # Dirección del paciente y acompañante (del formulario de la orden)
+        datos_certificado.update(obtener_residencia_y_acompanante(wix_id))
 
         # Renderizar template HTML
         print("🎨 Renderizando plantilla HTML para preview...")
