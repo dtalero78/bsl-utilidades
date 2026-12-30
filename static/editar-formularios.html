@@ -395,6 +395,7 @@
         async function loadFormularios() {
             try {
                 const response = await fetch('/api/formularios');
+                if (response.status === 401) { location.href = '/informes/entrar'; return; }
                 const data = await response.json();
 
                 if (data.success) {

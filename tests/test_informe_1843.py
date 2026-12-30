@@ -1,0 +1,462 @@
+"""Informe de condiciones de salud: contenido del art. 20 de la Res. 1843/2025, privacidad y acceso."""
+import io
+import os
+import re
+import sys
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import informe_salud as S  # noqa: E402
+
+
+def historia(i, **k):
+    return {'_id': f'o{i}', 'numeroId': f'99000{i}', 'primerNombre': f'NOMBRESECRETO{i}', 'primerApellido': 'APELLIDOSECRETO',
+            'atendido': 'ATENDIDO', 'cargo': 'AGENTE', 'fechaAtencion': f'2026-05-{i % 27 + 1:02d}', 'mdDx1': '', 'mdDx2': '', **k}
+
+
+def form(i, **k):
+    return {'wix_id': f'o{i}', 'genero': 'FEMENINO', 'edad': 30, 'hijos': 1, 'dolor_espalda': 'NO', **k}
+
+
+def armar(hs, fs=(), aud=(), vis=(), voz=(), lab=()):
+    return S.preparar_personas(hs, fs, aud, vis, voz, lab)
+
+
+def completo(n=20):
+    hs = [historia(i, cargo='AGENTE' if i < n * .6 else 'COORDINADOR', mdDx1='LUMBALGIA M545' if i < n * .2 else '') for i in range(n)]
+    fs = [form(i, estrato=str(i % 6 + 1), personas_hogar='4', riesgos_actuales='biomecanico,psicosocial' if i < n * .6 else 'ninguno',
+               riesgos_anteriores='fisico', dolor_espalda='SI' if i < n * .45 else 'NO', enfermedades_laborales='SI' if i < n * .1 else 'NO') for i in range(n)]
+    aud = [{'orden_id': f'o{i}', 'diagnostico_od': 'NORMAL', 'diagnostico_oi': 'HIPOACUSIA LEVE' if i < n * .15 else 'NORMAL'} for i in range(n)]
+    return hs, fs, aud
+
+
+def test_trae_los_ocho_literales():
+    hs, fs, aud = completo(60)
+    r = S.construir_informe(armar(hs, fs, aud))
+    assert r['estrato'] and r['hogar']                                   # a
+    assert r['antecedentes'][0]['corto'] == 'Físico' and r['evento_laboral'] == 10  # b
+    agente = next(c for c in r['por_cargo'] if c['cargo'] == 'Agente')
+    coord = next(c for c in r['por_cargo'] if c['cargo'] == 'Coordinador')
+    assert agente['riesgos']['biomecanico'] == 100 and coord['riesgos']['biomecanico'] is None   # c, por oficio
+    assert agente['sintoma_osteo'] == 75
+    assert r['sintomas'][0] == {'nombre': 'Dolor de espalda', 'porcentaje': 45}  # d
+    assert next(p for p in r['pruebas'] if p['nombre'] == 'Audiometría')['filas'][1]['porcentaje'] == 15  # e
+    assert r['diagnosticos'][0]['nombre'].startswith('LUMBALGIA')       # f
+    assert any('dolor de espalda (45,0 %)' in a for a in r['analisis'])  # g
+    assert any(x['motivo'].startswith('Osteomuscular: 20,0 %') for x in r['recomendaciones'])  # h
+    assert r['limitaciones'] == []
+
+
+def test_lo_que_no_se_pregunto_se_dice_y_no_se_inventa():
+    r = S.construir_informe(armar([historia(i) for i in range(10)], [form(i) for i in range(10)]))
+    assert not r['hay_estrato'] and not r['hay_exposicion'] and not r['hay_antecedentes']
+    assert r['exposicion'] == [] and len(r['limitaciones']) == 4
+
+
+def test_ningun_dato_individual():
+    hs, fs, aud = completo()
+    texto = repr(S.construir_informe(armar(hs, fs, aud)))
+    assert 'SECRETO' not in texto and '99000' not in texto
+
+
+def test_grupo_pequeno_no_publica_salud():
+    r = S.construir_informe(armar([historia(i, mdDx1='ASMA') for i in range(4)], [form(i) for i in range(4)]))
+    assert r['detalle'] is False and 'diagnosticos' not in r and 'ASMA' not in repr(r)
+
+
+def test_condicion_de_menos_de_tres_se_agrupa():
+    hs = [historia(i, mdDx1='VITILIGO' if i < 2 else 'SOBREPESO' if i < 8 else '') for i in range(20)]
+    r = S.construir_informe(armar(hs))
+    assert 'VITILIGO' not in repr(r)
+    assert r['diagnosticos'][-1]['porcentaje'] is None
+
+
+@pytest.mark.parametrize('tamanos', [(12, 3), (12, 6, 2), (3, 2), (5, 5, 5), (2, 1)])
+def test_ningun_cargo_publicado_tiene_menos_del_minimo(tamanos):
+    hs, i = [], 0
+    for c, n in enumerate(tamanos):
+        for _ in range(n):
+            hs.append(historia(i, cargo=f'CARGO {chr(65 + c)}')); i += 1
+    personas = armar(hs)
+    grupos = S.agrupar_por_cargo(personas)
+    assert sum(len(g) for _, g in grupos) == len(personas)
+    if len(personas) >= S.MINIMO_GRUPO:
+        assert min(len(g) for _, g in grupos) >= S.MINIMO_GRUPO
+
+
+def test_una_persona_cuenta_una_vez_y_solo_terminadas():
+    hs = [historia(1, fechaAtencion='2026-01-01', cargo='VIEJO'), historia(1, _id='o9', fechaAtencion='2026-06-01', cargo='NUEVO'),
+          historia(2, atendido='PENDIENTE')]
+    assert [h['cargo'] for h in S.una_por_persona(hs)] == ['NUEVO']
+
+
+def test_diagnosticos():
+    assert S.diagnosticos_de({'mdDx1': 'OBESIDAD CONSTITUCIONAL, E66.8; Dorsalgia', 'mdDx2': 'DORSALGIA'}) == ['OBESIDAD CONSTITUCIONAL, E66.8', 'DORSALGIA']
+    assert S.diagnosticos_de({'mdDx1': 'EXAMEN DE PREEMPLEO Z021', 'mdDx2': 'Z100; ADULTO SANO SIN LIMITACIONES FUNCIONALES.'}) == []
+
+
+@pytest.mark.parametrize('dx,esperado', [
+    ('SÍNDROME DE TÚNEL CARPIANO', ['osteomuscular']), ('HIPOACUSIA NEUROSENSORIAL BILATERAL', ['auditivo']),
+    ('PÉRDIDA AUDITIVA INDUCIDA POR RUIDO', ['auditivo']), ('TRASTORNO DE ANSIEDAD GENERALIZADA', ['mental']),
+    ('OTRAS ENFERMEDADES DE LAS CUERDAS VOCALES J383', ['respiratorio']), ('OTROS TRASTORNOS DE LA VISION BINOCULAR H533', ['visual']),
+    ('TRASTORNO DE LA REFRACCION  NO ESPECIFICADO H527', ['visual']), ('SOBREPESO', ['peso']), ('MIGRAÑA', [])])
+def test_sistemas(dx, esperado):
+    assert S.sistemas_de(dx) == esperado
+
+
+def test_audiometria():
+    tonos = lambda v: {f'aereo_{o}_{f}': v for o in ('od', 'oi') for f in (500, 1000, 2000, 3000)}
+    assert S.clasificar_audiometria(tonos(15)) == 'normal'
+    assert S.clasificar_audiometria({**tonos(15), 'aereo_oi_500': 60, 'aereo_oi_1000': 60}) == 'leve'
+    assert S.clasificar_audiometria({'diagnostico_od': 'NORMAL', 'diagnostico_oi': 'HIPOACUSIA SEVERA'}) == 'moderada'
+    assert S.clasificar_audiometria({}) is None
+    assert S.clasificar_audiometria(tonos(0)) == 'normal'
+
+
+def test_visual_riesgos_imc():
+    assert S.clasificar_visual({'diagnostico': 'AMETROPIA CON CORRECCIÓN'}) == 'corregida'
+    assert S.clasificar_visual({'diagnostico': 'AMETROPIA PARCIALMENTE CORREGIDA'}) == 'alterada'
+    assert S.clasificar_visual({'concepto': 'Aceptable'}) == 'normal'
+    assert S.riesgos_de(None) is None and S.riesgos_de('') is None and S.riesgos_de('ninguno') == set()
+    assert S.riesgos_de('fisico,inventado') == {'fisico'}
+    assert round(S.imc_de({'peso': '70', 'talla': '170'}, {}), 1) == 24.2
+    assert S.imc_de({'peso': '70', 'talla': '1'}, {'peso': 70, 'estatura': '1.70'}) is not None
+
+
+# ------------------------------------------------------------ aplicación
+
+@pytest.fixture(scope='module')
+def app():
+    os.environ.setdefault('GOOGLE_CREDENTIALS_BASE64', 'dummy-credentials')
+    os.environ['SESION_SIN_HTTPS'] = '1'
+    import descargar_bsl
+    descargar_bsl.app.testing = True
+    return descargar_bsl
+
+
+@pytest.fixture
+def con_datos(app, monkeypatch):
+    hs, fs, aud = completo()
+    datos = {'empresa': {'empresa': 'EMPRESA <b>PRUEBA</b>', 'nit': '1'}, 'historias': hs, 'formularios': fs, 'audios': aud, 'visuales': [],
+             'voces': [], 'laboratorios': []}
+    monkeypatch.setattr(app.informe_datos, 'traer', lambda *a: datos)
+    monkeypatch.setattr(app.informe_datos, 'cuenta', lambda i: {'rol': 'admin', 'estado': 'aprobado'})
+    return datos
+
+
+def cliente(app, dentro=True, vence=3600):
+    c = app.app.test_client()
+    if dentro:
+        with c.session_transaction() as s:
+            s['informe_usuario'] = {'id': 1, 'nombre': 'x', 'vence': time.time() + vence}
+    return c
+
+
+PERIODO = {'codEmpresa': 'X', 'fechaInicio': '2026-01-01', 'fechaFin': '2026-12-31'}
+
+
+@pytest.mark.parametrize('dentro,vence', [(False, 0), (True, -1)])
+def test_sin_sesion_no_sale_nada(app, con_datos, dentro, vence):
+    c = cliente(app, dentro, vence)
+    assert c.get('/api/informe-condiciones-salud', query_string=PERIODO).status_code == 401
+    assert c.post('/api/generar-pdf-informe', json=PERIODO).status_code == 401
+    assert c.post('/api/informe-recomendaciones-ia', json={'tipo': 'genero'}).status_code == 401
+    assert c.get('/informes.html').status_code == 302
+
+
+def test_la_sesion_del_chat_no_abre_el_informe(app, con_datos):
+    c = app.app.test_client()
+    with c.session_transaction() as s:
+        s['logged_in'] = True
+    assert c.get('/api/informe-condiciones-salud', query_string=PERIODO).status_code == 401
+
+
+class Respuesta:
+    def __init__(self, status, cuerpo):
+        self.status_code, self._c = status, cuerpo
+
+    def json(self):
+        return self._c
+
+
+@pytest.mark.parametrize('usuario,codigo', [
+    ({'rol': 'admin', 'tenant_id': 'bsl'}, 200), ({'rol': 'empleado', 'tenant_id': 'bsl'}, 200),
+    ({'rol': 'empresa', 'tenant_id': 'bsl'}, 403), ({'rol': 'admin', 'tenant_id': 'ipsVip'}, 403), ({}, 403), ({'rol': 'medico', 'tenant_id': 'bsl'}, 403),
+    ({'rol': 'admin', 'tenant_id': 'bsl', 'soloRevisar': True}, 403), ({'rol': 'empleado', 'tenant_id': 'bsl', 'verDesde': '2026-01-01'}, 403)])
+def test_solo_entra_el_personal_de_bsl(app, monkeypatch, usuario, codigo):
+    monkeypatch.setattr(app.informe_acceso.requests, 'post', lambda *a, **k: Respuesta(200, {'success': True, 'usuario': usuario}))
+    c = app.app.test_client()
+    assert c.post('/api/informes/entrar', json={'email': 'a@b.co', 'password': 'x'}).status_code == codigo
+    assert c.get('/informes.html').status_code == (200 if codigo == 200 else 302)
+
+
+def test_intentos_fallidos_se_frenan(app, monkeypatch):
+    monkeypatch.setattr(app.informe_acceso.requests, 'post', lambda *a, **k: Respuesta(401, {'success': False, 'message': 'Credenciales inválidas'}))
+    c = app.app.test_client()
+    codigos = [c.post('/api/informes/entrar', json={'email': 'freno@b.co', 'password': 'x'}).status_code for _ in range(9)]
+    assert codigos == [401] * 8 + [429]
+
+
+def test_datos_y_fechas(app, con_datos):
+    c = cliente(app)
+    r = c.get('/api/informe-condiciones-salud', query_string=PERIODO)
+    assert r.status_code == 200 and r.json['totalAtenciones'] == 20 and r.headers['Cache-Control'] == 'no-store'
+    assert 'Access-Control-Allow-Origin' not in r.headers
+    assert c.get('/api/informe-condiciones-salud', query_string={**PERIODO, 'fechaFin': 'x'}).status_code == 400
+    assert c.get('/api/informe-condiciones-salud', query_string={**PERIODO, 'fechaFin': '2025-01-01'}).status_code == 400
+
+
+def test_pdf_sin_nombres_y_con_todos_los_literales(app, con_datos):
+    from pypdf import PdfReader
+    r = cliente(app).post('/api/generar-pdf-informe', json={**PERIODO, 'exposicionEmpresa': 'Ruido <script>', 'analisisMedico': 'ANALISISPROPIO'})
+    assert r.status_code == 200
+    texto = ' '.join(' '.join(p.extract_text() for p in PdfReader(io.BytesIO(r.data)).pages).split())
+    for literal in ('a Información sociodemográfica', 'b Antecedentes de exposición', 'c Exposición laboral actual', 'd Sintomatología',
+                    'e Resultados generales', 'f Diagnósticos', 'g Análisis', 'h Recomendaciones'):
+        assert literal in texto, literal
+    assert 'SECRETO' not in texto and not re.search(r'99000\d', texto)
+    assert 'Ruido <script>' in texto and 'ANALISISPROPIO' in texto and 'EMPRESA <b>PRUEBA</b>' in texto
+    assert 'no elegible' not in texto.lower()
+
+
+def test_el_pdf_no_publica_direcciones_ni_documentos(app):
+    ciudades = ['BOGOTÁ'] * 6 + ['CRA 79 # 10 D 95 APTO 204', 'JUAN PEREZ'] + ['1020304050'] * 4
+    filas = app._filas_top(app.contar_ciudad_residencia([{'ciudad_residencia': c} for c in ciudades])['ciudades'], 12, 'Otras')
+    assert [f['nombre'] for f in filas] == ['Bogotá D.C.', 'Otras']
+    assert sum(f['porcentaje'] for f in filas) == pytest.approx(100)
+    assert S._clave_cargo('1020304050') == '' and S._clave_cargo('Agents') == 'AGENTE'
+
+
+def test_hijos_sin_respuesta_no_es_cero(app):
+    assert app.contar_hijos([{}, {'hijos': 0}])['grupos']['sinHijos']['cantidad'] == 1
+
+
+# ------------------------------------------------------------ que nadie se pueda deducir
+
+def test_celda():
+    assert S.celda(0, 20) == 0 and S.celda(10, 20) == 50
+    assert [S.celda(c, n) for c, n in ((1, 20), (2, 20), (19, 20), (18, 20), (20, 20), (3, 4))] == [None] * 6
+    assert S.celda(20, 20, todos=True) == 100
+
+
+def test_particion_une_las_filas_pequenas():
+    assert [f['nombre'] for f in S.particion([('A', 15), ('B', 1), ('C', 4)], 20)] == ['A', 'Otras categorías']
+    assert [f['nombre'] for f in S.particion([('A', 14), ('B', 1), ('C', 2), ('D', 3)], 20)] == ['A', 'D', 'Otras categorías']
+    assert sum(f['porcentaje'] for f in S.particion([('A', 15), ('B', 1), ('C', 4)], 20)) == 100
+
+
+def un_caso_entre_25():
+    hs = [historia(i, cargo='AGENTE' if i < 20 else 'CONDUCTOR', mdDx1='TRASTORNO DEPRESIVO F321' if i == 24 else '') for i in range(25)]
+    fs = [form(i, ruido_jaqueca='SI' if i == 24 else 'NO', enfermedades_laborales='SI' if i == 24 else 'NO', hormigueos='NO',
+               problemas_sueno='NO') for i in range(25)]
+    aud = [{'orden_id': f'o{i}', 'diagnostico_od': 'HIPOACUSIA SEVERA' if i == 24 else 'NORMAL', 'diagnostico_oi': 'NORMAL'} for i in range(25)]
+    return hs, fs, aud
+
+
+def test_un_solo_enfermo_no_se_puede_ubicar():
+    r = S.construir_informe(armar(*un_caso_entre_25()))
+    assert r['evento_laboral'] is None and r['sin_diagnostico'] is None
+    for c in r['por_cargo']:
+        assert all(c[k] is None for k in ('sintoma_ruido', 'dx', 'audio')), c
+    assert next(p for p in r['pruebas'] if p['nombre'] == 'Audiometría')['filas'] == []
+    texto = repr(r['sve']) + repr(r['sintomas']) + repr(r['diagnosticos']) + repr(r['analisis'])
+    for palabra in ('mental', 'Auditivo', 'ruido', 'DEPRES', '96', '4,0'):
+        assert palabra not in texto, palabra
+
+
+def test_no_se_deduce_restando_del_total():
+    # 40 agentes con 10 casos, 30 cajeros con 5 y 10 conductores con 1
+    hs, i = [], 0
+    for cargo, n, casos in (('AGENTE', 40, 10), ('CAJERO', 30, 5), ('CONDUCTOR', 10, 1)):
+        for k in range(n):
+            hs.append(historia(i, cargo=cargo, mdDx1='SOBREPESO' if k < casos else '')); i += 1
+    dx = {c['cargo']: c['dx'] for c in S.construir_informe(armar(hs))['por_cargo']}
+    assert dx['Conductor'] is None and dx['Cajero'] is None and dx['Agente'] == 25
+
+
+def test_no_preguntar_no_es_un_no():
+    # 10 con formulario simple (sin preguntas de salud) y 10 completos, 6 con dolor
+    fs = [{'wix_id': f'o{i}', 'dolor_espalda': ''} if i < 10 else form(i, dolor_espalda='SI' if i < 16 else 'NO', enfermedades_laborales='NO') for i in range(20)]
+    r = S.construir_informe(armar([historia(i) for i in range(20)], fs))
+    assert r['sintomas'][0]['porcentaje'] == 60 and any('50,0 %' in x for x in r['limitaciones'])
+    r = S.construir_informe(armar([historia(i) for i in range(20)], fs[:10]))
+    assert 'No se preguntó' in r['evento_texto'] and r['sintomas'] == [] and any('no se hizo' in x for x in r['limitaciones'])
+
+
+def test_dx_normal_y_examen():
+    dx = lambda t: S.diagnosticos_de({'mdDx1': t})
+    assert dx('VISION NORMAL') == dx('AUDICIÓN NORMAL') == dx('NORMAL') == dx('Z00.0 EXAMEN MEDICO GENERAL') == []
+    assert dx('AUMENTO ANORMAL DE PESO R635') and dx('HIPOACUSIA DERECHA, OIDO IZQUIERDO NORMAL')
+    assert dx('Z00.0 EXAMEN MEDICO GENERAL H52.1 MIOPIA') == ['H52.1 MIOPIA']
+    assert dx('MIOPIA H521 EXAMEN GENERAL Z000') == ['MIOPIA H521']
+    assert dx('MIOPIA Z010') == dx('MIOPIA, Z01.0') == ['MIOPIA'] and dx('EXAMEN Z000 LUMBALGIA') == ['LUMBALGIA']
+    assert dx('HIPERTENSION CON EXAMEN NORMAL') and dx('EXAMEN DE OJOS Y DE LA VISION Z010') == []
+
+
+def test_agudos():
+    a = {f'aereo_{o}_{f}': 10 for o in ('od', 'oi') for f in (500, 1000, 2000, 3000, 4000, 6000)}
+    assert S.caida_agudos(a) == 'conservado' and S.caida_agudos({}) is None
+    assert S.caida_agudos({**a, 'aereo_oi_4000': 70}) == 'elevado'
+
+
+def test_nombra_a_alguien():
+    hs = [{'primerNombre': 'María José', 'primerApellido': 'Pérez'}]
+    assert S.nombra_a_alguien('El caso de Maria Jose Perez', hs) and S.nombra_a_alguien('PÉREZ MARÍA', hs)
+    assert S.nombra_a_alguien('cc 1.020.304.050', [])
+    hs = [{'primerNombre': 'LUZ', 'primerApellido': 'DE LA CRUZ', 'numeroId': '654321'}, {'primerNombre': 'JUAN', 'segundoNombre': 'CARLOS',
+          'primerApellido': 'PEREZ', 'segundoApellido': 'GOMEZ'}]
+    for bien in ('Resolución 1843 de 2025: 45,5 % con dolor, 12 pausas', 'Vigencia 2025-2026', '500 1000 2000 Hz', '80 000 a 100 000',
+                 'fuentes de luz y calidad de la luz'):
+        assert not S.nombra_a_alguien(bien, hs), bien
+    for mal in ('Carlos Pérez', 'Juan Gómez', 'Luz de la Cruz', 'doc 654.321', 'cel 300 123 4567'):
+        assert S.nombra_a_alguien(mal, hs), mal
+
+
+def _texto_pdf(r):
+    from pypdf import PdfReader
+    return ' '.join(' '.join(p.extract_text() for p in PdfReader(io.BytesIO(r.data)).pages).split())
+
+
+def test_pdf_de_una_persona_no_la_describe(app, con_datos, monkeypatch):
+    monkeypatch.setattr(app.informe_datos, 'traer', lambda *a: {**con_datos, 'historias': con_datos['historias'][:1], 'audios': [],
+                        'formularios': [{**form(0), 'estado_civil': 'VIUDO', 'nivel_educativo': 'POSTGRADO', 'estrato': 6, 'ciudad_residencia': 'CALI'}]})
+    r = cliente(app).post('/api/generar-pdf-informe', json=PERIODO)
+    texto = _texto_pdf(r)
+    assert r.status_code == 200 and 'menos de 5 trabajadores' in texto
+    for x in ('Viudo', 'Postgrado', 'Estrato', 'Femenino', 'Cali', '100,0'):
+        assert x not in texto, x
+
+
+@pytest.mark.parametrize('campo', ['analisisMedico', 'exposicionEmpresa', 'recomendacionesIA'])
+def test_el_pdf_rechaza_nombres_escritos(app, con_datos, campo):
+    # letras: el nombre de prueba termina en número
+    con_datos['historias'][0].update(primerNombre='CAMILA', primerApellido='ROJAS')
+    texto = 'Seguir el caso de Camila Rojas'
+    r = cliente(app).post('/api/generar-pdf-informe', json={**PERIODO, campo: {'edad': texto} if campo == 'recomendacionesIA' else texto})
+    assert r.status_code == 400 and 'nombre' in r.json['error']
+
+
+@pytest.mark.parametrize('cuenta,ok', [
+    ({'rol': 'empleado', 'estado': 'aprobado', 'empresas_excluidas': ['otra']}, True), ({'rol': 'empleado', 'estado': 'aprobado', 'empresas_excluidas': ['x']}, False),
+    ({'rol': 'admin', 'estado': 'suspendido'}, False), ({'rol': 'admin', 'estado': 'aprobado', 'solo_revisar': True}, False),
+    ({'rol': 'admin', 'estado': 'aprobado', 'cuota_ordenes': {'desde': '2026-01-01'}}, False), ({}, False)])
+def test_restricciones_de_la_cuenta(app, con_datos, monkeypatch, cuenta, ok):
+    monkeypatch.setattr(app.informe_datos, 'cuenta', lambda i: cuenta)
+    monkeypatch.setattr(app, 'openai_client', object())
+    c = cliente(app)
+    assert c.get('/api/informe-condiciones-salud', query_string=PERIODO).status_code == (200 if ok else 403)
+    if not ok:
+        assert c.post('/api/generar-pdf-informe', json=PERIODO).status_code == 403
+        assert c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipo': 'edad'}).status_code == 403
+
+
+def test_a_la_ia_no_le_llega_texto_de_una_persona(app, con_datos, monkeypatch):
+    for i, f in enumerate(con_datos['formularios']):
+        f['ciudad_residencia'] = 'CALLE 5 # 10-20' if i == 0 else 'CALI'
+    pedidos = []
+    monkeypatch.setattr(app, 'openai_client', object())
+    monkeypatch.setattr(app, 'call_openai', lambda p, *a: pedidos.append(p) or {'success': True, 'content': 'Pausas activas.'})
+    c = cliente(app)
+    for tipo in app.TIPOS_RECOMENDACION:
+        r = c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipo': tipo, 'datos': [{'nombre': 'INYECTADO', 'porcentaje': 1}]})
+        assert r.status_code == 200 and r.json['success'], tipo
+    assert 'CALLE' not in ''.join(pedidos) and 'INYECTADO' not in ''.join(pedidos) and 'Cali' in ''.join(pedidos)
+
+
+def test_las_rutas_viejas_con_encuestas_piden_entrar(app, monkeypatch):
+    c = app.app.test_client()
+    assert c.get('/api/formularios').status_code == 401
+    assert c.post('/api/actualizar-formulario', json={'id': 1}).status_code == 401
+    assert c.get('/explore-postgres').status_code == 302 and c.get('/ver-formularios.html').status_code == 302
+    for cuenta in ({'rol': 'empleado', 'estado': 'aprobado'}, {'rol': 'admin', 'estado': 'suspendido'}, {'rol': 'admin', 'estado': 'aprobado', 'cuota_ordenes': {'por_mes': 5}}):
+        monkeypatch.setattr(app.informe_datos, 'cuenta', lambda i, c=cuenta: c)
+        assert cliente(app).get('/api/formularios').status_code == 403
+
+
+def test_salir_del_chat_no_cierra_el_informe(app):
+    c = cliente(app)
+    ruta = next(str(r) for r in app.app.url_map.iter_rules() if r.endpoint.endswith('twilio_logout'))
+    assert c.post(ruta).status_code == 200 and c.get('/informes.html').status_code == 200
+
+
+def test_el_imc_genera_recomendacion_aunque_no_haya_diagnostico():
+    hs = [historia(i, peso='95' if i < 8 else '65', talla='170') for i in range(20)]
+    r = S.construir_informe(armar(hs))
+    assert any('40,0 %' in x['motivo'] and 'masa corporal' in x['motivo'] for x in r['recomendaciones'])
+
+
+def _se_deduce(pares, col, todos=False):
+    """Ataque: con el total y los cargos publicados, ¿todos los repartos posibles señalan a alguien en un cargo oculto?"""
+    ocultos = [n for (c, n), v in zip(pares, col) if v is None and n]
+    suma = sum(c for (c, n), v in zip(pares, col) if v is None)
+    if len(ocultos) == len([1 for _, n in pares if n]):
+        return False  # toda la columna oculta: solo se conoce el total
+    for i, n in enumerate(ocultos):
+        otros = sum(ocultos) - n
+        menor, mayor = max(0, suma - otros), min(n, suma)
+        if (menor >= 1 and mayor <= 2) or (menor >= max(1, n - 2) and (not todos or n < S.MINIMO_GRUPO)):
+            return True
+    return False
+
+
+@pytest.mark.parametrize('todos', [False, True])
+def test_restar_del_total_no_revela_a_nadie(todos):
+    import random
+    azar = random.Random(7)
+    for _ in range(20000):
+        pares = []
+        for _ in range(azar.randint(1, 6)):
+            n = azar.choice([0, 3, 4, 5, 5, 6, 8, 10, 20, 40])
+            pares.append((azar.choice([0, 1, 2, n, max(0, n - 1), azar.randint(0, n)]) if n else 0, n))
+        pares = [(min(c, n), n) for c, n in pares]
+        col = S.columna_publicable(pares, todos)
+        assert not _se_deduce(pares, col, todos), (pares, col)
+        for (c, n), v in zip(pares, col):
+            assert v is None or (n >= 5 and c >= 3 and (todos or n - c >= 3))
+
+
+def test_dos_cargos_con_todos_enfermos():
+    col = S.columna_publicable([(5, 20), (5, 5), (5, 5)])
+    assert col == [None, None, None]
+
+
+def test_lo_que_tienen_todos_no_se_llama_poco_frecuente():
+    r = S.construir_informe(armar([historia(i, mdDx1='LUMBALGIA M545') for i in range(18)], [form(i, dolor_espalda='SI') for i in range(18)]))
+    texto = repr(r)
+    for x in ('poco frecuente', 'Sin hallazgos', 'frecuencia suficiente', 'No se registraron diagnósticos'):
+        assert x not in texto, x
+    assert any(x['motivo'] == 'Hay cifras reservadas' for x in r['recomendaciones'])
+
+
+def test_no_senala_el_cargo_equivocado():
+    fs = [form(i, dolor_espalda='SI' if i < 25 or 25 <= i < 35 or 50 <= i < 53 else 'NO') for i in range(75)]
+    hs = [historia(i, cargo='CONDUCTOR' if i < 25 else 'AGENTE' if i < 50 else 'COCINERO') for i in range(75)]
+    assert not any('concentran' in a or 'similar' in a for a in S.construir_informe(armar(hs, fs))['analisis'])
+
+
+def test_sin_superlativos_si_hay_cifras_reservadas():
+    hs = [historia(i, mdDx1='LUMBALGIA M545', mdDx2='ASMA J459' if i < 6 else '') for i in range(18)]
+    r = S.construir_informe(armar(hs, [form(i, dolor_espalda='SI', problemas_sueno='SI' if i < 6 else 'NO', enfermedades_laborales='SI') for i in range(18)]))
+    texto = ' '.join(r['analisis'])
+    assert 'Lo que más' not in texto and 'más frecuente' not in texto and 'con cifra publicable' in texto
+    assert any(x['motivo'] == 'Hay cifras reservadas' for x in r['recomendaciones']) and 'pocos casos' not in r['evento_texto']
+
+
+@pytest.mark.parametrize('dx', ['EXAMEN DE PESQUISA ESPECIAL PARA DIABETES MELLITUS Z131', 'EXAMEN DE PESQUISA ESPECIAL PARA HIPERTENSION Z136',
+                                'TAMIZAJE PARA DIABETES Z13.1'])
+def test_buscar_una_enfermedad_no_es_tenerla(dx):
+    assert S.diagnosticos_de({'mdDx1': dx}) == []
+
+
+def test_editar_un_formulario_que_no_es_de_bsl(app, monkeypatch):
+    import psycopg2
+    monkeypatch.setenv('POSTGRES_PASSWORD', 'x')
+    monkeypatch.setattr(app.informe_datos, 'cuenta', lambda i: {'rol': 'admin', 'estado': 'aprobado'})
+    consultas = []
+    cur = type('C', (), {'rowcount': 0, 'execute': lambda s, q, v=None: consultas.append(q), 'close': lambda s: None})()
+    monkeypatch.setattr(psycopg2, 'connect', lambda **k: type('N', (), {'cursor': lambda s: cur, 'commit': lambda s: None, 'close': lambda s: None})())
+    monkeypatch.setattr(app.requests, 'post', lambda *a, **k: pytest.fail('no debía sincronizar'))
+    assert cliente(app).post('/api/actualizar-formulario', json={'id': 1, 'wix_id': 'a', 'cargo': 'X'}).status_code == 404
+    assert "tenant_id = 'bsl'" in consultas[0]

@@ -3,729 +3,122 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Informe de Condiciones de Salud - BSL</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <style>
-        /* Paleta de colores BSL */
-        :root {
-            --la-palma: #16a330;
-            --olive-drab: #5bae27;
-            --bahama-blue: #00668e;
-            --niagara: #03978f;
-            --green-haze: #029967;
-            --abbey: #4c4c4d;
-            --bondi-blue: #0190b6;
-            --fun-green: #007932;
-        }
-
-        body {
-            background-color: #f8fafb;
-        }
-
-        .loading-overlay {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0,0,0,0.5);
-            z-index: 9999;
-            justify-content: center;
-            align-items: center;
-        }
-        .loading-overlay.active { display: flex; }
-        .spinner {
-            width: 50px;
-            height: 50px;
-            border: 5px solid #f3f3f3;
-            border-top: 5px solid var(--bondi-blue);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-        .stat-card {
-            transition: transform 0.2s, box-shadow 0.2s;
-            border-radius: 12px;
-        }
-        .stat-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
-        }
-        .chart-container {
-            position: relative;
-            height: 280px;
-            width: 100%;
-        }
-
-        /* Estilos para información teórica */
-        .objetivo-card {
-            position: relative;
-            overflow: hidden;
-            transition: all 0.3s ease;
-        }
-        .objetivo-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 4px;
-            height: 100%;
-            background: linear-gradient(135deg, var(--niagara) 0%, var(--bahama-blue) 100%);
-        }
-        .objetivo-numero {
-            font-size: 3rem;
-            font-weight: 800;
-            background: linear-gradient(135deg, var(--niagara) 0%, var(--bahama-blue) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .concepto-badge {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 11px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .concepto-green { background: #d4f1ef; color: #029967; }
-        .concepto-yellow { background: #fff3cd; color: #856404; }
-        .concepto-red { background: #f8d7da; color: #721c24; }
-        .concepto-orange { background: #ffe5d0; color: #c05600; }
-
-        /* Estilos de impresión - orientación vertical */
-        @media print {
-            @page {
-                size: A4 portrait;
-                margin: 15mm;
-            }
-            body {
-                background: white !important;
-                font-size: 11pt;
-            }
-            .no-print { display: none !important; }
-            .print-break { page-break-before: always; }
-            .chart-container { height: 220px !important; }
-            section {
-                page-break-inside: avoid;
-                margin-bottom: 15px !important;
-                padding: 15px !important;
-            }
-            .recomendacion-box {
-                page-break-inside: avoid;
-            }
-            .objetivo-card, .metodologia-item {
-                page-break-inside: avoid;
-            }
-        }
-
-        /* Botón de recomendaciones */
-        .rec-btn {
-            background: linear-gradient(135deg, var(--bahama-blue) 0%, var(--niagara) 100%);
-            color: white;
-            padding: 6px 14px;
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: 500;
-            cursor: pointer;
-            border: none;
-            transition: all 0.3s ease;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .rec-btn:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(0, 102, 142, 0.3);
-        }
-        .rec-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-            transform: none;
-        }
-        .rec-btn .loading-spinner {
-            display: inline-block;
-            width: 14px;
-            height: 14px;
-            border: 2px solid rgba(255,255,255,0.3);
-            border-top-color: white;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-
-        /* Progreso de recomendaciones IA */
-        .ia-progreso {
-            height: 6px;
-            background: #e8eef2;
-            border-radius: 3px;
-            margin-top: 10px;
-            overflow: hidden;
-        }
-        .ia-progreso-relleno {
-            height: 100%;
-            width: 0;
-            background: linear-gradient(90deg, var(--bahama-blue) 0%, var(--niagara) 100%);
-            transition: width 0.4s ease;
-        }
-        .recomendacion-pendiente {
-            color: #718096;
-            font-style: italic;
-        }
-        .recomendacion-fallida {
-            color: #c05621;
-            font-style: italic;
-        }
-
-        /* Caja de recomendaciones */
-        .recomendacion-box {
-            background: linear-gradient(135deg, #f0f9f4 0%, #e8f5f0 100%);
-            border-left: 4px solid var(--green-haze);
-            padding: 16px 20px;
-            margin-top: 16px;
-            border-radius: 0 10px 10px 0;
-        }
-        .recomendacion-box h4 {
-            color: var(--fun-green);
-            font-weight: 600;
-            margin-bottom: 10px;
-            font-size: 15px;
-        }
-        .recomendacion-text {
-            white-space: pre-wrap;
-            color: var(--abbey);
-            line-height: 1.7;
-            font-size: 14px;
-        }
-
-        /* Secciones */
-        .section-card {
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-            border: 1px solid #e8eef2;
-        }
-        .section-title {
-            color: var(--bahama-blue);
-            font-weight: 600;
-        }
-
-        /* Stats cards colores personalizados */
-        .stat-primary { background: linear-gradient(135deg, #e6f7f6 0%, #d4f1ef 100%); }
-        .stat-primary .stat-value { color: var(--niagara); }
-
-        .stat-secondary { background: linear-gradient(135deg, #e8f5e9 0%, #d7efd9 100%); }
-        .stat-secondary .stat-value { color: var(--la-palma); }
-
-        .stat-tertiary { background: linear-gradient(135deg, #e3f2fd 0%, #d1e9fc 100%); }
-        .stat-tertiary .stat-value { color: var(--bondi-blue); }
-
-        /* Header imprimible */
-        .print-header {
-            display: none;
-        }
-        @media print {
-            .print-header {
-                display: block;
-                text-align: center;
-                margin-bottom: 20px;
-                padding-bottom: 15px;
-                border-bottom: 2px solid var(--green-haze);
-            }
-            .print-header h1 {
-                color: var(--bahama-blue);
-                font-size: 20pt;
-                margin-bottom: 5px;
-            }
-            .print-header p {
-                color: var(--abbey);
-                font-size: 11pt;
-            }
-        }
-    </style>
+    <title>Informe de condiciones de salud · BSL</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+    <link rel="stylesheet" href="/static/informe.css">
 </head>
-<body class="bg-gray-100 min-h-screen">
-    <!-- Loading Overlay -->
-    <div id="loading" class="loading-overlay">
-        <div class="bg-white p-8 rounded-lg shadow-xl flex flex-col items-center">
-            <div class="spinner mb-4"></div>
-            <p class="text-gray-700 font-medium">Cargando datos...</p>
-        </div>
-    </div>
+<body>
+    <div id="loading" class="cargando" role="status"><div><i class="loading-spinner"></i><p>Preparando la información…</p></div></div>
 
-    <!-- Header -->
-    <header class="text-white py-6 shadow-lg no-print" style="background: linear-gradient(135deg, #00668e 0%, #03978f 100%);">
-        <div class="container mx-auto px-4">
-            <h1 class="text-3xl font-bold">Informe de Condiciones de Salud</h1>
-            <p class="mt-1" style="color: rgba(255,255,255,0.8);">Sistema de Vigilancia Epidemiológica Ocupacional</p>
-        </div>
+    <header class="barra-alta no-print">
+        <img src="/static/logo-bsl.png" alt="BSL">
+        <span>Informe de condiciones de salud</span>
+        <button type="button" class="enlace" onclick="salir()">Cerrar sesión</button>
     </header>
 
-    <!-- Print Header -->
-    <div class="print-header">
-        <img src="/static/logo-bsl.png" alt="BSL Logo" style="height: 60px; margin: 0 auto 10px;">
-        <h1>Informe de Condiciones de Salud</h1>
-        <p>Sistema de Vigilancia Epidemiológica Ocupacional</p>
-    </div>
-
-    <!-- Search Section -->
-    <section id="searchSection" class="container mx-auto px-4 py-8 no-print">
-        <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-            <h2 class="text-xl font-semibold mb-4" style="color: #00668e;">Parámetros de Búsqueda</h2>
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Código Empresa</label>
-                    <input type="text" id="codEmpresa" placeholder="Ej: SITEL"
-                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:border-transparent" style="--tw-ring-color: #03978f;">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Fecha Inicio</label>
-                    <input type="date" id="fechaInicio"
-                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:border-transparent">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Fecha Fin</label>
-                    <input type="date" id="fechaFin"
-                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:border-transparent">
-                </div>
-                <div class="flex items-end">
-                    <button onclick="buscarDatos()"
-                            class="w-full text-white px-6 py-2 rounded-lg transition font-medium" style="background: linear-gradient(135deg, #029967 0%, #16a330 100%);">
-                        Buscar
-                    </button>
-                </div>
-            </div>
+    <section id="searchSection" class="buscador no-print">
+        <div class="ancho">
+            <h1>¿De qué empresa es el informe?</h1>
+            <form onsubmit="event.preventDefault(); buscarDatos()">
+                <div><label for="codEmpresa">Código de la empresa</label><input type="text" id="codEmpresa" placeholder="Ej: SITEL" autocomplete="off"></div>
+                <div><label for="fechaInicio">Desde</label><input type="date" id="fechaInicio"></div>
+                <div><label for="fechaFin">Hasta</label><input type="date" id="fechaFin"></div>
+                <button class="principal">Buscar</button>
+            </form>
         </div>
     </section>
 
-    <!-- Report Content (Hidden until search) -->
-    <main id="reportContent" class="container mx-auto px-4 pb-8 hidden">
-
-        <!-- ============================================ -->
-        <!-- SECCIÓN 1: INFORMACIÓN TEÓRICA -->
-        <!-- ============================================ -->
-        <div id="seccionTeorica" class="mb-8">
-
-            <!-- Portada -->
-            <section id="portada" class="bg-white rounded-xl shadow-sm p-8 mb-6 border border-gray-100">
-                <div class="text-center">
-                    <img src="/static/logo-bsl.png" alt="BSL Logo" class="h-20 mx-auto mb-4">
-                    <h2 class="text-2xl font-bold" style="color: #00668e;" id="empresaName">-</h2>
-                    <p class="text-gray-500" id="empresaNit">NIT: -</p>
-                    <p class="text-lg font-medium mt-4" style="color: #029967;" id="periodoInforme">Período: -</p>
-                    <p class="text-sm text-gray-400 mt-2">Fecha de elaboración: <span id="fechaElaboracion">-</span></p>
-                </div>
-
-                <!-- Resumen General -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
-                    <div class="stat-primary rounded-xl p-5 text-center stat-card">
-                        <p class="text-3xl font-bold stat-value" id="totalAtenciones">0</p>
-                        <p class="text-gray-600 text-sm mt-1">Total Atenciones</p>
-                    </div>
-                    <div class="stat-secondary rounded-xl p-5 text-center stat-card">
-                        <p class="text-3xl font-bold stat-value" id="totalFormularios">0</p>
-                        <p class="text-gray-600 text-sm mt-1">Formularios Procesados</p>
-                    </div>
-                    <div class="stat-tertiary rounded-xl p-5 text-center stat-card">
-                        <p class="text-3xl font-bold stat-value" id="totalDiagnosticos">0</p>
-                        <p class="text-gray-600 text-sm mt-1">Diagnósticos Registrados</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Marco General -->
-            <section id="marcoGeneral" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100">
-                <h3 class="text-2xl font-bold mb-4" style="color: #00668e;">Marco General</h3>
-                <p class="text-gray-700 leading-relaxed" id="marcoGeneralTexto"></p>
-            </section>
-
-            <!-- Objetivos -->
-            <section id="objetivos" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100 print-break">
-                <h3 class="text-2xl font-bold mb-6 text-center" style="color: #00668e;">Objetivos del Informe</h3>
-                <div id="objetivosContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-            </section>
-
-            <!-- Metodología -->
-            <section id="metodologia" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100">
-                <h3 class="text-2xl font-bold mb-4" style="color: #00668e;">Metodología para Evaluar</h3>
-                <p class="text-gray-700 leading-relaxed mb-4" id="metodologiaTexto"></p>
-                <div id="metodologiaPruebas" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-            </section>
-
-            <!-- Contenido del Informe -->
-            <section id="contenidoInforme" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100 print-break">
-                <h3 class="text-2xl font-bold mb-4" style="color: #00668e;">Información Contenida en Este Informe</h3>
-                <ol id="contenidoLista" class="list-decimal list-inside space-y-2 text-gray-700"></ol>
-            </section>
-
-            <!-- Conceptos Médicos -->
-            <section id="conceptosMedicos" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100">
-                <h3 class="text-2xl font-bold mb-4" style="color: #00668e;">Descripción de Conceptos Médicos Emitidos</h3>
-                <div id="conceptosContainer" class="space-y-4"></div>
-            </section>
-
-            <!-- Sugerencias Generales del Profesiograma -->
-            <section id="sugerenciasGenerales" class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100 print-break">
-                <h3 class="text-2xl font-bold mb-4" style="color: #00668e;">Sugerencias Generales a partir del Profesiograma</h3>
-                <ol id="sugerenciasLista" class="list-decimal list-inside space-y-2 text-gray-700"></ol>
-            </section>
-        </div>
-
-        <!-- ============================================ -->
-        <!-- SECCIÓN 2: CAPÍTULO DE RESULTADOS (ESTADÍSTICAS) -->
-        <!-- ============================================ -->
-        <div id="seccionEstadisticas">
-            <div class="bg-gradient-to-r from-blue-600 to-teal-500 rounded-xl shadow-sm p-6 mb-6 text-white text-center print-break">
-                <h2 class="text-3xl font-bold">Capítulo de Resultados</h2>
-                <p class="mt-2 text-blue-100">Análisis Estadístico de la Población Trabajadora</p>
-            </div>
-
-            <!-- Recomendaciones con IA: un solo botón genera todas las secciones, una por una -->
-            <div class="no-print section-card p-5 mb-6 flex flex-col md:flex-row md:items-center gap-4">
-                <div class="flex-1">
-                    <p class="font-semibold text-gray-800">Recomendaciones con IA</p>
-                    <p id="estadoRecomendacionesIA" class="text-sm text-gray-500">Genera la interpretación de todas las secciones. Se van completando una por una.</p>
-                    <div id="progresoIA" class="ia-progreso hidden"><div id="progresoIARelleno" class="ia-progreso-relleno"></div></div>
-                </div>
-                <button id="btnRecomendacionesIA" class="rec-btn" onclick="generarTodasLasRecomendaciones()">Generar recomendaciones con IA</button>
-            </div>
-
-            <!-- Género -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Género</h3>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="chart-container">
-                        <canvas id="chartGenero"></canvas>
-                    </div>
-                    <div class="flex flex-col justify-center">
-                        <div class="grid grid-cols-2 gap-4">
-                            <div class="bg-blue-50 rounded-lg p-4 text-center">
-                                <p class="text-2xl font-bold text-blue-600" id="porcentajeMasculino">0%</p>
-                                <p class="text-gray-600">Masculino</p>
-                            </div>
-                            <div class="bg-pink-50 rounded-lg p-4 text-center">
-                                <p class="text-2xl font-bold text-pink-600" id="porcentajeFemenino">0%</p>
-                                <p class="text-gray-600">Femenino</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div id="recomendacion-genero" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Edad -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6 print-break">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Edad</h3>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="chart-container">
-                        <canvas id="chartEdad"></canvas>
-                    </div>
-                    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="rangoEdad1">0%</p>
-                            <p class="text-sm text-gray-600">15-20 años</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="rangoEdad2">0%</p>
-                            <p class="text-sm text-gray-600">21-30 años</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="rangoEdad3">0%</p>
-                            <p class="text-sm text-gray-600">31-40 años</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="rangoEdad4">0%</p>
-                            <p class="text-sm text-gray-600">41-50 años</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="rangoEdad5">0%</p>
-                            <p class="text-sm text-gray-600">&gt;50 años</p>
-                        </div>
-                    </div>
-                </div>
-                <div id="recomendacion-edad" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Estado Civil -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Estado Civil</h3>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="chart-container">
-                        <canvas id="chartEstadoCivil"></canvas>
-                    </div>
-                    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="soltero">0%</p>
-                            <p class="text-sm text-gray-600">Soltero</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="casado">0%</p>
-                            <p class="text-sm text-gray-600">Casado</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="unionLibre">0%</p>
-                            <p class="text-sm text-gray-600">Unión Libre</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="divorciado">0%</p>
-                            <p class="text-sm text-gray-600">Divorciado</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="viudo">0%</p>
-                            <p class="text-sm text-gray-600">Viudo</p>
-                        </div>
-                    </div>
-                </div>
-                <div id="recomendacion-estadoCivil" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Nivel Educativo -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6 print-break">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Nivel Educativo</h3>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="chart-container">
-                        <canvas id="chartNivelEducativo"></canvas>
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajePrimaria">0%</p>
-                            <p class="text-sm text-gray-600">Primaria</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeSecundaria">0%</p>
-                            <p class="text-sm text-gray-600">Secundaria</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeUniversitario">0%</p>
-                            <p class="text-sm text-gray-600">Universitario</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajePostgrado">0%</p>
-                            <p class="text-sm text-gray-600">Postgrado</p>
-                        </div>
-                    </div>
-                </div>
-                <div id="recomendacion-nivelEducativo" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Hijos -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Número de Hijos</h3>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="chart-container">
-                        <canvas id="chartHijos"></canvas>
-                    </div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeSinHijos">0%</p>
-                            <p class="text-sm text-gray-600">Sin hijos</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeUnHijo">0%</p>
-                            <p class="text-sm text-gray-600">1 hijo</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeDosHijos">0%</p>
-                            <p class="text-sm text-gray-600">2 hijos</p>
-                        </div>
-                        <div class="bg-gray-50 rounded-lg p-3 text-center">
-                            <p class="text-xl font-bold text-gray-700" id="porcentajeTresOMasHijos">0%</p>
-                            <p class="text-sm text-gray-600">3+ hijos</p>
-                        </div>
-                    </div>
-                </div>
-                <div id="recomendacion-hijos" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Ciudad de Residencia -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6 print-break">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Ciudad de Residencia</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full" id="tablaCiudad">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Ciudad</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cantidad</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Porcentaje</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200"></tbody>
-                    </table>
-                </div>
-                <div id="recomendacion-ciudad" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Profesión u Oficio -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Distribución por Profesión u Oficio</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full" id="tablaProfesion">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Profesión</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cantidad</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Porcentaje</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200"></tbody>
-                    </table>
-                </div>
-                <div id="recomendacion-profesion" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Encuesta de Salud -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6 print-break">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Resultados Encuesta de Salud</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full" id="tablaEncuestaSalud">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Condición</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cantidad</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Porcentaje</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200"></tbody>
-                    </table>
-                </div>
-                <div id="recomendacion-encuestaSalud" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- Diagnósticos -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-semibold text-gray-800">Diagnósticos Principales (mdDx1)</h3>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full" id="tablaDiagnosticos">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Diagnóstico</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cantidad</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Porcentaje</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200"></tbody>
-                    </table>
-                </div>
-                <div id="recomendacion-diagnosticos" class="recomendacion-box hidden">
-                    <h4>Recomendaciones</h4>
-                    <p class="recomendacion-text"></p>
-                </div>
-            </section>
-
-            <!-- SVE - Sistema de Vigilancia Epidemiológica -->
-            <section class="bg-white rounded-lg shadow-md p-6 mb-6 print-break">
-                <h3 class="text-xl font-semibold mb-4 text-gray-800">Sistema de Vigilancia Epidemiológica (SVE)</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <div class="bg-blue-50 rounded-lg p-4 text-center">
-                        <p class="text-2xl font-bold text-blue-600" id="sveVisual">0</p>
-                        <p class="text-gray-600">Visual</p>
-                    </div>
-                    <div class="bg-yellow-50 rounded-lg p-4 text-center">
-                        <p class="text-2xl font-bold text-yellow-600" id="sveAuditivo">0</p>
-                        <p class="text-gray-600">Auditivo</p>
-                    </div>
-                    <div class="bg-red-50 rounded-lg p-4 text-center">
-                        <p class="text-2xl font-bold text-red-600" id="sveControlPeso">0</p>
-                        <p class="text-gray-600">Control de Peso</p>
-                    </div>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="min-w-full" id="tablaSVE">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Nombres</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Documento</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Sistema</th>
-                                <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Diagnóstico</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200"></tbody>
-                    </table>
-                </div>
-            </section>
-        </div>
-
-        <!-- Botones de Acción -->
-        <section class="no-print flex flex-wrap justify-center gap-4 mb-8 px-4">
-            <button onclick="descargarPDFProfesional()" id="btnPDF" class="bg-gradient-to-r from-red-600 to-red-700 text-white px-8 py-3 rounded-lg hover:from-red-700 hover:to-red-800 transition font-medium shadow-lg">
-                📥 Descargar PDF Profesional
-            </button>
-            <button onclick="descargarExcel()" class="bg-gradient-to-r from-green-600 to-green-700 text-white px-8 py-3 rounded-lg hover:from-green-700 hover:to-green-800 transition font-medium shadow-lg">
-                📊 Descargar Excel
-            </button>
-            <button onclick="descargarExcelComplementarioInforme()" class="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white px-8 py-3 rounded-lg hover:from-emerald-700 hover:to-emerald-800 transition font-medium shadow-lg">
-                📋 Excel Complementario Informe
-            </button>
-            <button onclick="window.print()" class="bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition font-medium">
-                🖨️ Imprimir desde Navegador
-            </button>
-            <button onclick="exportarJSON()" class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition font-medium">
-                💾 Exportar JSON
-            </button>
+    <main id="reportContent" class="ancho hidden">
+        <section class="encabezado">
+            <div><h2 id="empresaName">-</h2><p><span id="empresaNit"></span><span id="periodoInforme"></span></p></div>
+            <dl>
+                <div><dt>Trabajadores evaluados</dt><dd id="totalAtenciones">0</dd></div>
+                <div><dt>Con formulario</dt><dd id="totalFormularios">0</dd></div>
+            </dl>
         </section>
+
+        <section class="ia no-print">
+            <div>
+                <h3>Recomendaciones con IA</h3>
+                <p id="estadoRecomendacionesIA">Genera la interpretación de todas las secciones. Se van completando una por una.</p>
+                <div id="progresoIA" class="ia-progreso hidden"><div id="progresoIARelleno"></div></div>
+            </div>
+            <button id="btnRecomendacionesIA" class="secundario" onclick="generarTodasLasRecomendaciones()">Generar recomendaciones con IA</button>
+        </section>
+
+        <h2 class="parte"><b>a</b>Información sociodemográfica</h2>
+        <div class="rejilla">
+            <section class="tarjeta"><h3>Sexo</h3><div id="dist-genero"></div><div id="recomendacion-genero" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Edad</h3><div id="dist-edad"></div><div id="recomendacion-edad" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Estado civil</h3><div id="dist-estadoCivil"></div><div id="recomendacion-estadoCivil" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Nivel educativo</h3><div id="dist-nivelEducativo"></div><div id="recomendacion-nivelEducativo" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Número de hijos</h3><div id="dist-hijos"></div><div id="recomendacion-hijos" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Ciudad de residencia</h3><div id="dist-ciudad"></div><div id="recomendacion-ciudad" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Profesión u oficio</h3><div id="dist-profesion"></div><div id="recomendacion-profesion" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
+            <section class="tarjeta"><h3>Estrato y personas en el hogar</h3><div id="vistaEstrato"></div><div id="vistaHogar"></div></section>
+        </div>
+
+        <h2 class="parte"><b>b</b><b>c</b>Exposición laboral</h2>
+        <div id="vistaExposicion" class="rejilla"></div>
+
+        <h2 class="parte"><b>d</b>Síntomas, antecedentes y hábitos</h2>
+        <div id="vistaSintomas" class="rejilla"></div>
+        <div id="recomendacion-encuestaSalud" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div>
+
+        <h2 class="parte"><b>e</b>Resultados de las pruebas</h2>
+        <div id="vistaPruebas" class="rejilla"></div>
+
+        <h2 class="parte"><b>f</b>Diagnósticos y vigilancia por sistema</h2>
+        <div id="vistaDiagnosticos" class="rejilla"></div>
+        <div id="recomendacion-diagnosticos" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div>
+
+        <h2 class="parte"><b>g</b><b>h</b>Análisis y recomendaciones</h2>
+        <section class="tarjeta" id="vistaAnalisis"></section>
+
+        <h2 class="parte no-print completar">Para completar el informe</h2>
+        <section class="tarjeta no-print completar">
+            <p class="nota">Estos textos salen en el PDF tal como los escribas. No incluyas nombres ni documentos.</p>
+            <label for="exposicionEmpresa">Peligros por cargo, según la matriz o los perfiles que envió la empresa (opcional)</label>
+            <textarea id="exposicionEmpresa" rows="4" maxlength="6000" placeholder="Agente: riesgo psicosocial por atención al público, biomecánico por postura sentada prolongada…"></textarea>
+            <label for="analisisMedico">Análisis del médico (opcional)</label>
+            <textarea id="analisisMedico" rows="4" maxlength="6000"></textarea>
+        </section>
+
+        <!-- Lista con nombres: nunca sale en el PDF ni al imprimir -->
+        <details class="tarjeta interno no-print">
+            <summary>Seguimiento por persona, solo para uso interno de BSL</summary>
+            <p class="nota">Esta lista no se le puede entregar a la empresa (Resolución 1843 de 2025, artículos 20 y 31). No aparece en el PDF.</p>
+            <div class="rueda"><table id="tablaSVE"><thead><tr><th>Nombres</th><th>Documento</th><th>Sistema</th><th>Diagnóstico</th></tr></thead><tbody></tbody></table></div>
+        </details>
+        <details class="tarjeta no-print">
+            <summary>Textos fijos del informe: marco general, metodología y conceptos</summary>
+            <div id="textosFijos"></div>
+        </details>
+
+        <div class="acciones no-print">
+            <button onclick="descargarPDFProfesional()" id="btnPDF" class="principal">Descargar PDF para la empresa</button>
+            <button onclick="descargarExcel()" class="secundario">Excel interno (con nombres)</button>
+            <button onclick="descargarExcelComplementarioInforme()" class="secundario">Excel complementario interno (con nombres)</button>
+        </div>
     </main>
 
     <script>
         // Variables globales
         let datosInforme = null;
-        let charts = {};
 
         // Inicializar fechas por defecto (mes actual)
         document.addEventListener('DOMContentLoaded', () => {
             const hoy = new Date();
+            const iso = d => d.toLocaleDateString('sv-SE'); // AAAA-MM-DD en hora local
             const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-            document.getElementById('fechaInicio').value = primerDiaMes.toISOString().split('T')[0];
-            document.getElementById('fechaFin').value = hoy.toISOString().split('T')[0];
+            document.getElementById('fechaInicio').value = iso(primerDiaMes);
+            document.getElementById('fechaFin').value = iso(hoy);
         });
+
+        async function salir() {
+            await fetch('/api/informes/salir', { method: 'POST' });
+            location.href = '/informes/entrar';
+        }
 
         // Función principal de búsqueda
         async function buscarDatos() {
@@ -743,15 +136,13 @@
             try {
                 const response = await fetch(`/api/informe-condiciones-salud?codEmpresa=${encodeURIComponent(codEmpresa)}&fechaInicio=${fechaInicio}&fechaFin=${fechaFin}`);
 
-                if (!response.ok) {
-                    throw new Error(`Error ${response.status}: ${response.statusText}`);
-                }
-
+                if (response.status === 401) { location.href = '/informes/entrar'; return; }
                 datosInforme = await response.json();
-                console.log('Datos recibidos:', datosInforme);
 
                 if (!datosInforme.success) {
-                    alert(datosInforme.message || 'Error al obtener los datos');
+                    alert(datosInforme.message || datosInforme.error || 'Error al obtener los datos');
+                    datosInforme = null;
+                    document.getElementById('reportContent').classList.add('hidden');
                     return;
                 }
 
@@ -770,311 +161,167 @@
         // Renderizar todo el informe
         function renderizarInforme(datos) {
             reiniciarRecomendaciones();
+            document.getElementById('exposicionEmpresa').value = '';
+            document.getElementById('analisisMedico').value = '';
 
             // Portada
             document.getElementById('empresaName').textContent = datos.empresaInfo?.empresa || datos.codEmpresa;
-            document.getElementById('empresaNit').textContent = datos.empresaInfo?.nit ? `NIT: ${datos.empresaInfo.nit}` : '';
-            document.getElementById('periodoInforme').textContent = `Período: ${formatearFecha(datos.fechaInicio)} - ${formatearFecha(datos.fechaFin)}`;
-            document.getElementById('fechaElaboracion').textContent = new Date().toLocaleDateString('es-CO');
+            document.getElementById('empresaNit').textContent = datos.empresaInfo?.nit ? `NIT ${datos.empresaInfo.nit} · ` : '';
+            document.getElementById('periodoInforme').textContent = `${formatearFecha(datos.fechaInicio)} a ${formatearFecha(datos.fechaFin)}`;
             document.getElementById('totalAtenciones').textContent = datos.totalAtenciones || 0;
             document.getElementById('totalFormularios').textContent = datos.totalFormularios || 0;
-            document.getElementById('totalDiagnosticos').textContent = datos.estadisticas?.diagnosticos?.diagnosticos?.length || 0;
 
             // Renderizar información teórica
             renderizarInformacionTeorica(datos.informacionTeorica);
 
-            // Renderizar cada sección de estadísticas
-            renderizarGenero(datos.estadisticas?.genero);
-            renderizarEdad(datos.estadisticas?.edad);
-            renderizarEstadoCivil(datos.estadisticas?.estadoCivil);
-            renderizarNivelEducativo(datos.estadisticas?.nivelEducativo);
-            renderizarHijos(datos.estadisticas?.hijos);
-            renderizarTabla('tablaCiudad', datos.estadisticas?.ciudadResidencia?.ciudades, ['nombre', 'cantidad', 'porcentaje']);
-            renderizarTabla('tablaProfesion', datos.estadisticas?.profesionUOficio?.profesiones, ['nombre', 'cantidad', 'porcentaje']);
-            renderizarTabla('tablaEncuestaSalud', datos.estadisticas?.encuestaSalud?.respuestas, ['nombre', 'cantidad', 'porcentaje']);
-            renderizarTabla('tablaDiagnosticos', datos.estadisticas?.diagnosticos?.diagnosticos, ['nombre', 'cantidad', 'porcentaje']);
-            renderizarSVE(datos.estadisticas?.sve);
+            renderizarDistribuciones(datos.estadisticas);
+            renderizarNorma(datos.informe);
+            renderizarSVE({ pacientes: datos.interno?.seguimiento });
         }
 
-        // Renderizar información teórica
         function renderizarInformacionTeorica(info) {
-            if (!info) return;
+            const parrafo = x => elemento('p', x);
+            const lista = (filas, a, b) => filas.map(f => { const p = parrafo(''); p.append(elemento('strong', `${f[a]}. `), f[b]); return p; });
+            document.getElementById('textosFijos').replaceChildren(
+                elemento('h4', 'Marco general'), parrafo(info.marcoGeneral.descripcion),
+                elemento('h4', 'Objetivos'), ...info.objetivos.map(o => parrafo(o.titulo)),
+                elemento('h4', 'Metodología'), parrafo(info.metodologia.descripcion), ...lista(info.metodologia.pruebas, 'nombre', 'descripcion'),
+                elemento('h4', 'Conceptos médicos'), ...lista(info.conceptosMedicos, 'concepto', 'descripcion'));
+        }
 
-            // Marco General
-            if (info.marcoGeneral) {
-                document.getElementById('marcoGeneralTexto').textContent = info.marcoGeneral.descripcion;
-            }
+        // ---- Literales a) a h) del art. 20 de la Res. 1843/2025. Todo con textContent: hay texto libre ----
+        const pctTexto = v => v === null || v === undefined ? '—' : `${v.toFixed(1).replace('.', ',')} %`;
 
-            // Objetivos
-            if (info.objetivos) {
-                const container = document.getElementById('objetivosContainer');
-                container.innerHTML = '';
-                info.objetivos.forEach(obj => {
-                    const card = document.createElement('div');
-                    card.className = 'objetivo-card bg-gradient-to-br from-gray-50 to-white p-6 rounded-lg border border-gray-200';
-                    card.innerHTML = `
-                        <div class="flex gap-4">
-                            <div class="objetivo-numero flex-shrink-0">${obj.numero}</div>
-                            <p class="text-gray-700 leading-relaxed pt-2">${obj.titulo}</p>
-                        </div>
-                    `;
-                    container.appendChild(card);
-                });
-            }
+        function elemento(etiqueta, texto, clase) {
+            const el = document.createElement(etiqueta);
+            if (texto !== undefined) el.textContent = texto;
+            if (clase) el.className = clase;
+            return el;
+        }
 
-            // Metodología
-            if (info.metodologia) {
-                document.getElementById('metodologiaTexto').textContent = info.metodologia.descripcion;
-
-                const pruebasContainer = document.getElementById('metodologiaPruebas');
-                pruebasContainer.innerHTML = '';
-                if (info.metodologia.pruebas) {
-                    info.metodologia.pruebas.forEach(prueba => {
-                        const item = document.createElement('div');
-                        item.className = 'metodologia-item bg-gradient-to-br from-teal-50 to-blue-50 p-4 rounded-lg border border-teal-200';
-                        item.innerHTML = `
-                            <h4 class="font-semibold text-teal-700 mb-2">${prueba.nombre}</h4>
-                            <p class="text-gray-700 text-sm leading-relaxed">${prueba.descripcion}</p>
-                        `;
-                        pruebasContainer.appendChild(item);
-                    });
+        /** Filas con barra: [{ nombre, porcentaje, cantidad? }]. La cantidad solo se ve en esta pantalla interna. */
+        function barras(filas) {
+            const caja = elemento('div', undefined, 'barras');
+            filas.forEach(f => {
+                const fila = elemento('div', undefined, 'fila-barra');
+                const cifra = elemento('strong', f.porcentaje === null ? 'Sin cifra' : pctTexto(f.porcentaje));
+                if (f.cantidad !== undefined) cifra.prepend(elemento('small', f.cantidad.toLocaleString('es-CO')));
+                fila.append(elemento('span', f.nombre), cifra);
+                if (f.porcentaje !== null) {
+                    const pista = elemento('div', undefined, 'pista'), relleno = elemento('i');
+                    relleno.style.width = `${Math.min(f.porcentaje, 100)}%`;
+                    pista.append(relleno);
+                    fila.append(pista);
                 }
-            }
+                caja.append(fila);
+            });
+            if (!filas.length) caja.append(elemento('p', 'Sin datos.', 'nota'));
+            return caja;
+        }
 
-            // Contenido del Informe
-            if (info.contenidoInforme) {
-                const lista = document.getElementById('contenidoLista');
-                lista.innerHTML = '';
-                info.contenidoInforme.forEach(item => {
-                    const li = document.createElement('li');
-                    li.className = 'text-gray-700 leading-relaxed';
-                    li.textContent = item;
-                    lista.appendChild(li);
+        /** Tabla por cargo: el tono crece con el porcentaje. */
+        function calor(encabezados, filas) {
+            const rueda = elemento('div', undefined, 'rueda'), tabla = elemento('table', undefined, 'calor');
+            const tr = tabla.createTHead().insertRow();
+            encabezados.forEach(h => tr.append(elemento('th', h)));
+            const cuerpo = tabla.createTBody();
+            filas.forEach(([nombre, ...valores]) => {
+                const r = cuerpo.insertRow();
+                r.append(elemento('th', nombre));
+                valores.forEach(v => {
+                    const td = elemento('td', pctTexto(v));
+                    if (v !== null) td.style.background = `rgba(0, 102, 142, ${0.08 + Math.min(v, 100) / 100 * 0.42})`;
+                    r.append(td);
                 });
+            });
+            rueda.append(tabla);
+            return rueda;
+        }
+
+        function tarjeta(titulo, nota, contenido, clase = '') {
+            const s = elemento('section', undefined, `tarjeta ${clase}`);
+            s.append(elemento('h3', titulo));
+            if (nota) s.append(elemento('p', nota, 'nota'));
+            s.append(contenido);
+            return s;
+        }
+
+        const aviso = texto => elemento('p', texto, 'aviso');
+
+        const RIESGOS = [['Biomecánico', 'biomecanico'], ['Psicosocial', 'psicosocial'], ['Físico', 'fisico'], ['Químico', 'quimico'], ['Biológico', 'biologico'], ['Condiciones de seguridad', 'seguridad']];
+
+        const NOMBRES = {
+            genero: { masculino: 'Masculino', femenino: 'Femenino' },
+            edad: { '15-20': '15 a 20 años', '21-30': '21 a 30 años', '31-40': '31 a 40 años', '41-50': '41 a 50 años', mayor50: 'Más de 50 años' },
+            estadoCivil: { soltero: 'Soltero(a)', unionLibre: 'Unión libre', casado: 'Casado(a)', divorciado: 'Divorciado(a)', viudo: 'Viudo(a)' },
+            nivelEducativo: { primaria: 'Primaria', secundaria: 'Secundaria', universitario: 'Universitario', postgrado: 'Postgrado' },
+            hijos: { sinHijos: 'Sin hijos', unHijo: '1 hijo', dosHijos: '2 hijos', tresOMas: '3 o más hijos' }
+        };
+
+        function renderizarDistribuciones(e) {
+            const grupos = { genero: e.genero, edad: e.edad.rangos, estadoCivil: e.estadoCivil.estados, nivelEducativo: e.nivelEducativo.niveles, hijos: e.hijos.grupos };
+            for (const [tipo, nombres] of Object.entries(NOMBRES)) {
+                const filas = Object.entries(nombres).map(([clave, nombre]) => ({ nombre, ...grupos[tipo][clave] }));
+                document.getElementById(`dist-${tipo}`).replaceChildren(barras(filas));
             }
-
-            // Conceptos Médicos
-            if (info.conceptosMedicos) {
-                const container = document.getElementById('conceptosContainer');
-                container.innerHTML = '';
-                info.conceptosMedicos.forEach(concepto => {
-                    const div = document.createElement('div');
-                    div.className = 'p-4 bg-gray-50 rounded-lg border border-gray-200';
-                    div.innerHTML = `
-                        <div class="flex items-center gap-3 mb-2">
-                            <span class="concepto-badge concepto-${concepto.color}">${concepto.concepto}</span>
-                        </div>
-                        <p class="text-gray-700 text-sm leading-relaxed">${concepto.descripcion}</p>
-                    `;
-                    container.appendChild(div);
-                });
-            }
-
-            // Sugerencias Generales
-            if (info.sugerenciasGenerales) {
-                const lista = document.getElementById('sugerenciasLista');
-                lista.innerHTML = '';
-                info.sugerenciasGenerales.forEach(item => {
-                    const li = document.createElement('li');
-                    li.className = 'text-gray-700 leading-relaxed';
-                    li.textContent = item;
-                    lista.appendChild(li);
-                });
-            }
+            document.getElementById('dist-ciudad').replaceChildren(barras(e.ciudadResidencia.ciudades.slice(0, 12)));
+            document.getElementById('dist-profesion').replaceChildren(barras(e.profesionUOficio.profesiones.slice(0, 12)));
         }
 
-        // Renderizar gráfico de género
-        function renderizarGenero(data) {
-            if (!data) return;
-
-            document.getElementById('porcentajeMasculino').textContent = `${Math.round(data.masculino?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeFemenino').textContent = `${Math.round(data.femenino?.porcentaje || 0)}%`;
-
-            if (charts.genero) charts.genero.destroy();
-            charts.genero = new Chart(document.getElementById('chartGenero'), {
-                type: 'doughnut',
-                data: {
-                    labels: ['Masculino', 'Femenino'],
-                    datasets: [{
-                        data: [data.masculino?.cantidad || 0, data.femenino?.cantidad || 0],
-                        backgroundColor: ['#3B82F6', '#EC4899']
-                    }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
-
-        // Renderizar gráfico de edad
-        function renderizarEdad(data) {
-            if (!data?.rangos) return;
-
-            document.getElementById('rangoEdad1').textContent = `${Math.round(data.rangos['15-20']?.porcentaje || 0)}%`;
-            document.getElementById('rangoEdad2').textContent = `${Math.round(data.rangos['21-30']?.porcentaje || 0)}%`;
-            document.getElementById('rangoEdad3').textContent = `${Math.round(data.rangos['31-40']?.porcentaje || 0)}%`;
-            document.getElementById('rangoEdad4').textContent = `${Math.round(data.rangos['41-50']?.porcentaje || 0)}%`;
-            document.getElementById('rangoEdad5').textContent = `${Math.round(data.rangos['mayor50']?.porcentaje || 0)}%`;
-
-            if (charts.edad) charts.edad.destroy();
-            charts.edad = new Chart(document.getElementById('chartEdad'), {
-                type: 'bar',
-                data: {
-                    labels: ['15-20', '21-30', '31-40', '41-50', '>50'],
-                    datasets: [{
-                        label: 'Cantidad',
-                        data: [
-                            data.rangos['15-20']?.cantidad || 0,
-                            data.rangos['21-30']?.cantidad || 0,
-                            data.rangos['31-40']?.cantidad || 0,
-                            data.rangos['41-50']?.cantidad || 0,
-                            data.rangos['mayor50']?.cantidad || 0
-                        ],
-                        backgroundColor: '#3B82F6'
-                    }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
-
-        // Renderizar estado civil
-        function renderizarEstadoCivil(data) {
-            if (!data?.estados) return;
-
-            document.getElementById('soltero').textContent = `${Math.round(data.estados.soltero?.porcentaje || 0)}%`;
-            document.getElementById('casado').textContent = `${Math.round(data.estados.casado?.porcentaje || 0)}%`;
-            document.getElementById('unionLibre').textContent = `${Math.round(data.estados.unionLibre?.porcentaje || 0)}%`;
-            document.getElementById('divorciado').textContent = `${Math.round(data.estados.divorciado?.porcentaje || 0)}%`;
-            document.getElementById('viudo').textContent = `${Math.round(data.estados.viudo?.porcentaje || 0)}%`;
-
-            if (charts.estadoCivil) charts.estadoCivil.destroy();
-            charts.estadoCivil = new Chart(document.getElementById('chartEstadoCivil'), {
-                type: 'pie',
-                data: {
-                    labels: ['Soltero', 'Casado', 'Unión Libre', 'Divorciado', 'Viudo'],
-                    datasets: [{
-                        data: [
-                            data.estados.soltero?.cantidad || 0,
-                            data.estados.casado?.cantidad || 0,
-                            data.estados.unionLibre?.cantidad || 0,
-                            data.estados.divorciado?.cantidad || 0,
-                            data.estados.viudo?.cantidad || 0
-                        ],
-                        backgroundColor: ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6']
-                    }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
-
-        // Renderizar nivel educativo
-        function renderizarNivelEducativo(data) {
-            if (!data?.niveles) return;
-
-            document.getElementById('porcentajePrimaria').textContent = `${Math.round(data.niveles.primaria?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeSecundaria').textContent = `${Math.round(data.niveles.secundaria?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeUniversitario').textContent = `${Math.round(data.niveles.universitario?.porcentaje || 0)}%`;
-            document.getElementById('porcentajePostgrado').textContent = `${Math.round(data.niveles.postgrado?.porcentaje || 0)}%`;
-
-            if (charts.nivelEducativo) charts.nivelEducativo.destroy();
-            charts.nivelEducativo = new Chart(document.getElementById('chartNivelEducativo'), {
-                type: 'doughnut',
-                data: {
-                    labels: ['Primaria', 'Secundaria', 'Universitario', 'Postgrado'],
-                    datasets: [{
-                        data: [
-                            data.niveles.primaria?.cantidad || 0,
-                            data.niveles.secundaria?.cantidad || 0,
-                            data.niveles.universitario?.cantidad || 0,
-                            data.niveles.postgrado?.cantidad || 0
-                        ],
-                        backgroundColor: ['#EF4444', '#F59E0B', '#10B981', '#3B82F6']
-                    }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
-
-        // Renderizar hijos
-        function renderizarHijos(data) {
-            if (!data?.grupos) return;
-
-            document.getElementById('porcentajeSinHijos').textContent = `${Math.round(data.grupos.sinHijos?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeUnHijo').textContent = `${Math.round(data.grupos.unHijo?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeDosHijos').textContent = `${Math.round(data.grupos.dosHijos?.porcentaje || 0)}%`;
-            document.getElementById('porcentajeTresOMasHijos').textContent = `${Math.round(data.grupos.tresOMas?.porcentaje || 0)}%`;
-
-            if (charts.hijos) charts.hijos.destroy();
-            charts.hijos = new Chart(document.getElementById('chartHijos'), {
-                type: 'bar',
-                data: {
-                    labels: ['Sin hijos', '1 hijo', '2 hijos', '3+ hijos'],
-                    datasets: [{
-                        label: 'Cantidad',
-                        data: [
-                            data.grupos.sinHijos?.cantidad || 0,
-                            data.grupos.unHijo?.cantidad || 0,
-                            data.grupos.dosHijos?.cantidad || 0,
-                            data.grupos.tresOMas?.cantidad || 0
-                        ],
-                        backgroundColor: '#8B5CF6'
-                    }]
-                },
-                options: { responsive: true, maintainAspectRatio: false }
-            });
-        }
-
-        // Renderizar tabla genérica
-        function renderizarTabla(tableId, data, fields) {
-            const tbody = document.querySelector(`#${tableId} tbody`);
-            tbody.innerHTML = '';
-
-            if (!data || data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-3 text-center text-gray-500">Sin datos</td></tr>';
+        function renderizarNorma(n) {
+            const poner = (id, ...hijos) => document.getElementById(id).replaceChildren(...hijos);
+            // Con menos de 5 personas el PDF no lleva estos textos: podrían señalar a alguien
+            document.querySelectorAll('.completar').forEach(x => x.classList.toggle('hidden', !n.detalle));
+            if (!n.detalle) {
+                ['vistaEstrato', 'vistaExposicion', 'vistaSintomas', 'vistaPruebas', 'vistaDiagnosticos', 'vistaAnalisis'].forEach(id => poner(id, aviso(n.limitaciones[0])));
+                poner('vistaHogar');
                 return;
             }
-
-            data.slice(0, 20).forEach(item => {
-                const tr = document.createElement('tr');
-                tr.className = 'hover:bg-gray-50';
-
-                fields.forEach(field => {
-                    const td = document.createElement('td');
-                    td.className = 'px-4 py-3 text-sm text-gray-700';
-
-                    if (field === 'porcentaje') {
-                        td.textContent = `${(item[field] || 0).toFixed(1)}%`;
-                    } else {
-                        td.textContent = item[field] || '-';
-                    }
-                    tr.appendChild(td);
-                });
-
-                tbody.appendChild(tr);
-            });
+            poner('vistaEstrato', n.hay_estrato ? barras(n.estrato) : aviso('El estrato no se preguntó en este período.'));
+            poner('vistaHogar', ...(n.hay_hogar ? [elemento('h4', 'Personas en el hogar'), barras(n.hogar)] : []));
+            const porCargo = (titulo, nota, columnas) => tarjeta(titulo, nota,
+                calor(['Cargo', ...columnas.map(c => c[0])], n.por_cargo.map(c => [c.cargo, ...columnas.map(k => c[k[1]])])), 'ancha');
+            poner('vistaExposicion',
+                tarjeta('Trabajos anteriores', n.evento_texto, n.hay_antecedentes ? barras(n.antecedentes) : aviso('Los riesgos no se registraron en este período.')),
+                tarjeta('Cargo actual, según los trabajadores', '', n.hay_exposicion ? barras(n.exposicion) : aviso('No se registró en este período. Puedes escribir los peligros por cargo en «Para completar el informe».')),
+                ...(n.hay_exposicion ? [tarjeta('Riesgos que señala cada cargo', '', calor(['Cargo', ...RIESGOS.map(r => r[0])],
+                    n.por_cargo.map(c => [c.cargo, ...RIESGOS.map(r => c.riesgos[r[1]] ?? null)])), 'ancha')] : []),
+                porCargo('Síntomas por cargo', '«—»: menos de 3 casos, pocas respuestas o una cifra reservada para no identificar a nadie.',
+                    [['Población', 'poblacion'], ['Espalda u hormigueos', 'sintoma_osteo'], ['Molestia por ruido', 'sintoma_ruido'], ['Problemas de sueño', 'sintoma_sueno']]),
+                porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo'], ['Con algún diagnóstico', 'dx']]));
+            poner('vistaSintomas', tarjeta('Síntomas', '', n.sintomas.length ? barras(n.sintomas) : aviso('No hay respuestas suficientes, o nadie los reportó.')),
+                tarjeta('Antecedentes y hábitos', '', barras(n.condiciones)));
+            poner('vistaPruebas', ...(n.pruebas.length
+                ? n.pruebas.map(p => {
+                    const t = tarjeta(p.nombre, `Con resultado: ${pctTexto(p.cobertura)} de los evaluados`,
+                        p.filas.length ? barras(p.filas) : aviso('No se publica: la cifra permitiría identificar a las personas.'));
+                    if (p.nota) t.append(elemento('p', p.nota, 'nota'));
+                    return t;
+                })
+                : [aviso('No hay pruebas con resultados suficientes.')]));
+            poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos)), tarjeta('Vigilancia por sistema', '', barras(n.sve)));
+            poner('vistaAnalisis', ...n.analisis.map(x => elemento('p', x)), elemento('h4', 'Recomendaciones'),
+                ...n.recomendaciones.map(x => { const p = elemento('p'); p.append(elemento('strong', `${x.motivo}. `), x.texto); return p; }),
+                ...n.limitaciones.map(aviso));
         }
 
         // Renderizar SVE
         function renderizarSVE(data) {
             if (!data) return;
 
-            document.getElementById('sveVisual').textContent = data.resumen?.visual || 0;
-            document.getElementById('sveAuditivo').textContent = data.resumen?.auditivo || 0;
-            document.getElementById('sveControlPeso').textContent = data.resumen?.controlPeso || 0;
 
             const tbody = document.querySelector('#tablaSVE tbody');
             tbody.innerHTML = '';
 
             if (!data.pacientes || data.pacientes.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-3 text-center text-gray-500">Sin pacientes en vigilancia</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4">Sin pacientes en vigilancia</td></tr>';
                 return;
             }
 
             data.pacientes.forEach(item => {
                 const tr = document.createElement('tr');
-                tr.className = 'hover:bg-gray-50';
-
                 ['nombres', 'documento', 'sistema', 'diagnostico'].forEach(field => {
                     const td = document.createElement('td');
-                    td.className = 'px-4 py-3 text-sm text-gray-700';
                     td.textContent = item[field] || '-';
                     tr.appendChild(td);
                 });
@@ -1094,21 +341,6 @@
             return fecha.toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' });
         }
 
-        function exportarJSON() {
-            if (!datosInforme) {
-                alert('No hay datos para exportar');
-                return;
-            }
-
-            const blob = new Blob([JSON.stringify(datosInforme, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `informe_${datosInforme.codEmpresa}_${datosInforme.fechaInicio}_${datosInforme.fechaFin}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-        }
-
         // Descargar PDF profesional con Playwright
         async function descargarPDFProfesional() {
             if (!datosInforme) {
@@ -1121,21 +353,20 @@
 
             // Mostrar loading
             btn.disabled = true;
-            btn.innerHTML = '<span class="loading-spinner"></span> Generando PDF profesional...';
+            btn.innerHTML = '<span class="loading-spinner"></span> Generando el PDF…';
             mostrarLoading(true);
 
             // Solo las recomendaciones IA que se generaron completas
-            console.log('📝 Recomendaciones IA recopiladas:', Object.keys(recomendacionesIA).length);
-            console.log('📝 Detalle de recomendaciones:', recomendacionesIA);
 
             const payload = {
                 codEmpresa: datosInforme.codEmpresa,
                 fechaInicio: datosInforme.fechaInicio,
                 fechaFin: datosInforme.fechaFin,
-                recomendacionesIA: recomendacionesIA
+                recomendacionesIA: recomendacionesIA,
+                exposicionEmpresa: document.getElementById('exposicionEmpresa').value,
+                analisisMedico: document.getElementById('analisisMedico').value
             };
 
-            console.log('📤 Enviando payload al servidor:', payload);
 
             try {
                 const response = await fetch('/api/generar-pdf-informe', {
@@ -1191,21 +422,6 @@
         let generandoRecomendaciones = false;
         let ejecucionRecomendaciones = 0;  // cambia al cargar otro informe: invalida la generación en curso
 
-        function datosParaRecomendacion(tipo) {
-            const e = datosInforme.estadisticas || {};
-            switch (tipo) {
-                case 'genero': return e.genero || {};
-                case 'edad': return e.edad || {};
-                case 'estadoCivil': return e.estadoCivil?.estados || {};
-                case 'nivelEducativo': return e.nivelEducativo?.niveles || {};
-                case 'hijos': return e.hijos?.grupos || {};
-                case 'ciudad': return e.ciudadResidencia || {};
-                case 'profesion': return e.profesionUOficio || {};
-                case 'encuestaSalud': return e.encuestaSalud || {};
-                case 'diagnosticos': return e.diagnosticos || {};
-            }
-        }
-
         function mostrarEstadoRecomendacion(tipo, texto, clase) {
             const box = document.getElementById(`recomendacion-${tipo}`);
             const p = box.querySelector('.recomendacion-text');
@@ -1226,12 +442,14 @@
                         body: JSON.stringify({
                             tipo: tipo,
                             codEmpresa: datosInforme.codEmpresa,
-                            datos: datosParaRecomendacion(tipo)
+                            fechaInicio: datosInforme.fechaInicio,
+                            fechaFin: datosInforme.fechaFin
                         })
                     });
                     const result = await response.json();
                     const contenido = (result.recomendacion || '').replace(/\*\*/g, '').trim();
-                    if (result.success && contenido) return contenido;
+                    if (response.status === 401) { location.href = '/informes/entrar'; return ''; }
+                    if (result.success && (contenido || result.sinDatos)) return contenido;
                     ultimoError = result.error || `HTTP ${response.status}`;
                 } catch (error) {
                     ultimoError = error.message;  // incluye respuestas no-JSON (timeout del servidor)
@@ -1256,6 +474,10 @@
                 return;
             }
             if (generandoRecomendaciones) return;
+            if (!datosInforme.informe?.detalle) {
+                alert('Con menos de 5 trabajadores evaluados no se publica el detalle de salud, así que no hay recomendaciones por generar.');
+                return;
+            }
 
             // Si faltan secciones, solo se piden esas; si ya están todas, se regeneran todas
             let tipos = TIPOS_RECOMENDACION.filter(tipo => !recomendacionesIA[tipo]);
@@ -1285,8 +507,8 @@
                 try {
                     const texto = await pedirRecomendacion(tipo);
                     if (ejecucion !== ejecucionRecomendaciones) return;
-                    recomendacionesIA[tipo] = texto;
-                    mostrarEstadoRecomendacion(tipo, texto);
+                    recomendacionesIA[tipo] = texto || ' ';
+                    mostrarEstadoRecomendacion(tipo, texto || 'No hay cifras publicables para recomendar en esta sección.');
                 } catch (error) {
                     if (ejecucion !== ejecucionRecomendaciones) return;
                     fallidas.push(tipo);
@@ -1328,7 +550,7 @@
 
         // Función para descargar Excel con datos individuales
         function descargarExcel() {
-            if (!datosInforme || !datosInforme.historiaClinicaItems) {
+            if (!datosInforme || !datosInforme.interno?.historias) {
                 alert('No hay datos disponibles para exportar');
                 return;
             }
@@ -1338,9 +560,9 @@
                 const excelData = [];
 
                 // Combinar datos de HistoriaClinica con Formularios
-                datosInforme.historiaClinicaItems.forEach(hc => {
+                datosInforme.interno.historias.forEach(hc => {
                     // Buscar formulario correspondiente (formularios usa snake_case: numero_id, wix_id)
-                    const formulario = datosInforme.formularioItems?.find(f =>
+                    const formulario = datosInforme.interno?.formularios?.find(f =>
                         f.wix_id === hc._id || f.numero_id === hc.numeroId || f.numeroId === hc.numeroId
                     );
 
@@ -1612,16 +834,16 @@
         }
 
         function descargarExcelComplementarioInforme() {
-            if (!datosInforme || !datosInforme.historiaClinicaItems?.length) {
+            if (!datosInforme || !datosInforme.interno?.historias?.length) {
                 alert('Primero genera el informe para exportar el Excel complementario');
                 return;
             }
 
             try {
-                const indicesFormularios = crearIndicesFormularios(datosInforme.formularioItems || []);
-                const indiceSVE = crearIndiceSVE(datosInforme.estadisticas?.sve?.pacientes || []);
+                const indicesFormularios = crearIndicesFormularios(datosInforme.interno?.formularios || []);
+                const indiceSVE = crearIndiceSVE(datosInforme.interno?.seguimiento || []);
 
-                const filas = datosInforme.historiaClinicaItems.map(historia => {
+                const filas = datosInforme.interno.historias.map(historia => {
                     const formulario = obtenerFormularioRelacionado(historia, indicesFormularios);
                     const documento = normalizarTexto(obtenerValorConFallback(
                         historia.numeroId,
