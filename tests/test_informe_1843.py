@@ -266,6 +266,11 @@ def test_un_solo_enfermo_no_se_puede_ubicar():
         assert palabra not in texto, palabra
 
 
+def test_un_solo_diagnostico_osteomuscular_no_se_puede_ubicar():
+    hs = [historia(i, cargo='AGENTE' if i < 20 else 'CONDUCTOR', mdDx1='LUMBAGO NO ESPECIFICADO M545' if i == 24 else '') for i in range(25)]
+    assert all(c['dx_osteo'] is None for c in S.construir_informe(armar(hs))['por_cargo'])
+
+
 def test_no_se_deduce_restando_del_total():
     # 40 agentes con 10 casos, 30 cajeros con 5 y 10 conductores con 1
     hs, i = [], 0
@@ -603,7 +608,8 @@ def test_congruencia_ocupacional_usa_toda_la_escala():
 
 def test_la_tabla_por_cargo_no_dice_cuantos_tienen_algun_diagnostico(app):
     # Restando se sabría cuántos no tienen diagnóstico
-    assert 'dx' not in S.COLUMNAS_CARGO
+    filas = S.construir_informe(armar([historia(i) for i in range(20)]))['por_cargo']
+    assert filas and all(set(f) == {'cargo', 'comparable', 'poblacion', 'riesgos', 'sintoma_osteo', 'sintoma_ruido', 'sintoma_sueno', 'dx_osteo', 'audio', 'visual'} for f in filas)
     raiz = os.path.dirname(app.__file__)
     for archivo in ('static/informes.html', 'templates/informe_pdf.html', 'informe_salud.py'):
         assert 'algún diagnóstico' not in open(os.path.join(raiz, archivo), encoding='utf-8').read().lower(), archivo
