@@ -16,7 +16,7 @@ NORMAS = {
     'l931': ('Ley 931 de 2004, art. 2', 'No se puede exigir a los aspirantes un rango de edad: cuentan los méritos, la experiencia y la profesión.'),
     'l2114': ('Ley 2114 de 2021', 'Regula las licencias de maternidad y paternidad y la licencia parental compartida.'),
     'l2191': ('Ley 2191 de 2022, arts. 4 y 5', 'Todo empleador debe tener una política de desconexión laboral y garantizar el descanso y la vida personal y familiar.'),
-    'l2466': ('Ley 2466 de 2025, art. 46', 'Trabajador y empleador pueden acordar horarios flexibles cuando haya responsabilidades de cuidado familiar certificadas.'),
+    'l2466': ('Ley 2466 de 2025, art. 46', 'Trabajador y empleador pueden acordar horarios flexibles por responsabilidades de cuidado familiar certificadas; la solicitud se responde en máximo 15 días hábiles.'),
     'l1221': ('Ley 1221 de 2008, art. 6', 'El puesto del teletrabajador debe estar incluido en los programas de salud ocupacional de la empresa.'),
     'l1562a': ('Ley 1562 de 2012, art. 3', 'Es accidente de trabajo el que ocurre entre la residencia y el trabajo cuando el empleador suministra el transporte.'),
     'l1562e': ('Ley 1562 de 2012, art. 4', 'Es enfermedad laboral la contraída por la exposición a factores de riesgo inherentes al trabajo o al medio en que se labora.'),
@@ -47,7 +47,7 @@ NORMAS = {
     'r1843vig': ('Resolución 1843 de 2025, art. 5, lit. e', 'El empleador implementa sistemas de vigilancia epidemiológica según sus riesgos y el diagnóstico de condiciones de salud.'),
     'r1843hab': ('Resolución 1843 de 2025, arts. 5 y 25', 'El empleador realiza campañas para prevenir la farmacodependencia, el alcoholismo y el tabaquismo.'),
     'r1843pau': ('Resolución 1843 de 2025, art. 5, lit. h', 'El empleador implementa un programa de pausas activas durante la jornada laboral.'),
-    'r1843res': ('Resolución 1843 de 2025, art. 31', 'La historia clínica ocupacional es confidencial y solo puede conocerse en los casos que autoriza la norma.'),
+    'r1843res': ('Resolución 1843 de 2025, arts. 30 y 31', 'La historia clínica ocupacional es confidencial y la custodia la IPS: la empresa no puede tener copia, salvo las excepciones de la norma.'),
     'r1843rem': ('Resolución 1843 de 2025, art. 27', 'Si se sospecha o diagnostica una enfermedad, laboral o común, el médico remite al trabajador a los servicios de salud.'),
     'r0312des': ('Resolución 0312 de 2019, estándar 3.1.1', 'La empresa mantiene actualizados la descripción sociodemográfica y el diagnóstico de condiciones de salud.'),
     'r0312pyp': ('Resolución 0312 de 2019, estándar 3.1.2', 'Las actividades de promoción y prevención se definen según las prioridades del diagnóstico de salud y los riesgos.'),
@@ -65,30 +65,30 @@ NORMAS = {
 
 # escena, contexto de la lectura, riesgos, normas y acciones de cada gráfico
 _F = {
-    'evaluaciones': ('evaluaciones', 'Cada examen que no se hace es una alteración que puede avanzar sin que nadie la note.',
+    'evaluaciones': ('evaluaciones', 'Un examen que no se hace puede dejar sin detectar una alteración que empieza.',
         ['Una inasistencia deja a la persona sin control de los riesgos de su cargo.', 'Sin examen de egreso no queda constancia de cómo salió el trabajador.', 'Volver de una incapacidad larga sin evaluación puede agravar la lesión.'],
         ['r1843tipos', 'r1843paga'], ['Reprogramar a quienes no asistieron y dejar registro de cada citación.', 'Citar dentro de la jornada y avisar con anticipación.', 'Tener un calendario de periódicos por cargo, según sus peligros.']),
     'conceptos': ('conceptos', 'Un concepto con recomendaciones no impide trabajar: indica qué hay que ajustar para que el trabajo no afecte la salud.',
-        ['Una recomendación que no se cumple puede agravar la condición y generar responsabilidad para la empresa.', 'Los conceptos aplazados dejan una decisión sin tomar.', 'Usar el concepto para excluir a alguien es discriminación.'],
+        ['Una recomendación que no se cumple puede agravar la condición y generar responsabilidad para la empresa.', 'Los conceptos aplazados dejan una decisión sin tomar.', 'Usar el concepto para excluir a alguien puede ser discriminación.'],
         ['r1843rec', 'r1843con', 'l361'], ['Llevar un registro de recomendaciones con responsable, fecha y cierre.', 'Informar a cada jefe qué debe ajustar, sin revelar el diagnóstico.', 'Verificar en la siguiente evaluación si la medida funcionó.']),
     'genero': ('igualdad', 'Los puestos, los elementos de protección y las campañas de salud deben servirles a hombres y a mujeres.',
         ['Un puesto o un elemento de protección de talla única se ajusta mal a parte del personal.', 'La doble jornada de trabajo y cuidado aumenta la fatiga.', 'El acoso y la desigualdad son factores de riesgo psicosocial.'],
         ['cst10', 'l1496', 'l2365'], ['Comprar elementos de protección en varias tallas y ajustar los puestos a cada persona.', 'Divulgar la ruta de atención del acoso sexual.', 'Incluir la salud de hombres y mujeres en las campañas de prevención.']),
-    'edad': ('edades', 'La edad orienta la prevención: en los más jóvenes pesa la falta de experiencia; con los años, las enfermedades crónicas y el desgaste.',
+    'edad': ('edades', 'La edad orienta la prevención: cada etapa de la vida laboral necesita apoyos distintos.',
         ['Quien empieza un oficio necesita más inducción para no accidentarse.', 'Con la edad son más frecuentes la hipertensión, la diabetes y los cambios de visión y audición.', 'Una población joven acumulará muchos años de exposición si no se controla desde ahora.'],
-        ['l931', 'd1072cap'], ['Reforzar la inducción y el acompañamiento de los primeros meses.', 'Ofrecer control cardiovascular y visual, sobre todo desde los 40 años.', 'Formar equipos que mezclen experiencia y relevo.']),
+        ['l931', 'd1072cap'], ['Reforzar la inducción y el acompañamiento de los primeros meses.', 'Ofrecer control cardiovascular y visual, sobre todo desde los 40 años.', 'Formar equipos con personas de distintas edades.']),
     'estadoCivil': ('familia', 'La red familiar influye en el descanso, en el apoyo ante una enfermedad y en las cargas fuera del trabajo.',
         ['Quien tiene poca red de apoyo se recupera con más dificultad de una crisis.', 'Las tensiones familiares y económicas afectan el sueño y la concentración.', 'Los turnos y las horas extra compiten con la vida en familia.'],
         ['r2646', 'l2191'], ['Publicar los turnos con anticipación.', 'Aplicar la política de desconexión y revisar las horas extra.', 'Incluir a las parejas y familias en las actividades de bienestar.']),
     'nivelEducativo': ('estudio', 'El nivel educativo indica cómo conviene comunicar los riesgos para que el mensaje llegue a todos.',
-        ['Una instrucción de seguridad que no se entiende no protege.', 'Los procedimientos largos y técnicos se cumplen menos.', 'Un trabajo muy por debajo de la formación puede generar insatisfacción.'],
+        ['Una instrucción de seguridad que no se entiende no protege.', 'Los procedimientos largos y técnicos se cumplen menos.', 'Sin oportunidades de aprender y avanzar, baja la satisfacción con el trabajo.'],
         ['d1072cap', 'd1072com'], ['Usar instrucciones cortas, con imágenes y demostración en el puesto.', 'Comprobar que se entendió, no solo que se firmó la asistencia.', 'Ofrecer rutas de formación y ascenso.']),
-    'hijos': ('familia', 'Las responsabilidades de cuidado influyen en el descanso, el ausentismo y el estrés.',
-        ['La suma de trabajo y cuidado reduce las horas de sueño.', 'Los imprevistos familiares sin opciones de horario terminan en ausencias.', 'La preocupación por el cuidado distrae en tareas que exigen atención.'],
+    'hijos': ('familia', 'Conocer cuántas personas tienen responsabilidades de cuidado ayuda a organizar horarios y programas de bienestar.',
+        ['Los horarios rígidos dificultan conciliar trabajo y cuidado, y aumentan el estrés.', 'Las jornadas largas y los cambios de turno sin aviso reducen el descanso.', 'Si las licencias no se conocen, el derecho no se usa.'],
         ['l2466', 'l2114', 'l2191'], ['Acordar horarios flexibles con quienes certifiquen responsabilidades de cuidado.', 'Divulgar las licencias parentales y cómo pedirlas.', 'No usar esta información en decisiones de contratación o ascenso.']),
     'estrato': ('ciudad', 'El estrato es de la vivienda, no de la persona, y ayuda a prever dificultades de transporte, alimentación y acceso a servicios.',
         ['Los trayectos largos quitan tiempo de descanso.', 'Las dificultades económicas son una fuente frecuente de estrés.', 'El acceso a alimentación saludable y a espacios de ejercicio puede ser menor.'],
-        ['d1072perfil', 'r0312des', 'r2646'], ['Ofrecer educación financiera y acceso a la caja de compensación.', 'Facilitar alimentación saludable en el sitio de trabajo.', 'Tener en cuenta los trayectos al definir turnos y sedes.']),
+        ['d1072perfil', 'r0312des', 'r2646'], ['Divulgar para todos los servicios de la caja de compensación.', 'Facilitar alimentación saludable en el sitio de trabajo.', 'Tener en cuenta los trayectos al definir turnos y sedes.']),
     'ciudad': ('ciudad', 'Dónde vive la gente define cómo se le atiende y cuánto se desplaza.',
         ['Quien trabaja lejos de las sedes puede quedar sin inspección de su puesto.', 'El desplazamiento diario expone a accidentes de tránsito y fatiga.', 'La oferta de servicios de salud cambia de una ciudad a otra.'],
         ['l1221', 'l1562a', 'd1072perfil'], ['Definir la IPS y la ruta de urgencias de cada ciudad.', 'Incluir los puestos en casa en las inspecciones.', 'Llevar las campañas de salud también a las ciudades con menos personal.']),
@@ -103,7 +103,7 @@ _F = {
         ['d1072pel', 'd1295'], ['Verificar que cada oficio esté en la matriz de peligros.', 'Entregar a la IPS el perfil de cada cargo para orientar los exámenes.', 'Capacitar según el oficio, no con un solo contenido para todos.']),
     'antecedentes': ('riesgos', 'Lo que una persona vivió en otros empleos cuenta: algunos efectos aparecen años después.',
         ['La exposición anterior a ruido, polvos o químicos puede manifestarse más tarde.', 'Una exposición nueva se suma a la que ya se traía.', 'Sin este registro es difícil estudiar el origen de una enfermedad.'],
-        ['d1477', 'r1843tipos'], ['Tener en cuenta los antecedentes al definir los exámenes de cada persona.', 'Evitar sumar exposiciones del mismo tipo sin controles.', 'Conservar los exámenes de ingreso como punto de partida.']),
+        ['d1477', 'r1843tipos'], ['Tener en cuenta los antecedentes al definir los exámenes de cada persona.', 'Controlar la exposición actual a los mismos factores, sin limitar a nadie por su historia laboral.', 'La IPS conserva los exámenes de ingreso y los usa como punto de comparación.']),
     'exposicion': ('riesgos', 'Es la percepción de quienes hacen el trabajo, y suele señalar peligros que una inspección no ve.',
         ['Biomecánico: dolor y lesiones de espalda, hombros y manos.', 'Psicosocial: estrés, ansiedad y problemas de sueño.', 'Físico, químico, biológico y de seguridad: daños a la audición, la piel o los pulmones, infecciones y accidentes.'],
         ['d1072pel', 'd1072con', 'd1295'], ['Comparar esta percepción con la matriz de peligros y corregir las diferencias.', 'Aplicar los controles en su orden: primero la fuente y por último la protección personal.', 'Contarles a los trabajadores qué se hizo con lo que reportaron.']),
@@ -113,9 +113,9 @@ _F = {
     'sintomasCargo': ('espalda', 'Un síntoma que se repite en un cargo es una alerta temprana: aparece antes que la enfermedad.',
         ['Posturas sostenidas, cargas y movimientos repetidos se asocian con dolor de espalda y hormigueos.', 'La molestia por ruido puede indicar exposición o volumen alto de la diadema.', 'Dormir mal aumenta la fatiga y el riesgo de accidentes.'],
         ['r2844osteo', 'r1843pau', 'r1843vig'], ['Inspeccionar primero los puestos de los cargos con más síntomas.', 'Dirigir las pausas activas a las molestias de cada cargo.', 'Repetir la medición en el siguiente período para saber si mejoró.']),
-    'hallazgosCargo': ('lupa', 'A diferencia de los síntomas, estos hallazgos los confirmó un médico o una prueba.',
+    'hallazgosCargo': ('lupa', 'A diferencia de los síntomas, estos hallazgos provienen del examen médico o de una prueba.',
         ['Una alteración sin control puede avanzar y volverse permanente.', 'Ver u oír mal aumenta los errores y los accidentes en tareas de precisión, conducción o maquinaria.', 'Varios casos en un mismo cargo obligan a revisar la exposición.'],
-        ['r1843vig', 'r1843rem', 'd1477osteo'], ['Vincular los cargos con más hallazgos al sistema de vigilancia que corresponda.', 'Verificar que quienes tienen alteraciones recibieron remisión.', 'Medir la exposición (ruido, iluminación, ergonomía) en esos puestos.']),
+        ['r1843vig', 'r1843rem', 'd1477osteo'], ['Vincular los cargos con más hallazgos al sistema de vigilancia que corresponda.', 'Pedir a la IPS que confirme, sin nombres, que se hicieron las remisiones.', 'Medir la exposición (ruido, iluminación, ergonomía) en esos puestos.']),
     'sintomas': ('espalda', 'Son lo que la persona siente, aunque todavía no tenga un diagnóstico, y por eso sirven para actuar a tiempo.',
         ['El dolor lumbar se asocia con cargas, posturas forzadas o estáticas y vibración, y también con sedentarismo y sobrepeso.', 'El hormigueo en las manos puede ser síntoma de túnel carpiano y requiere valoración médica.', 'Dormir poco o mal aumenta la fatiga y el riesgo de accidentes.'],
         ['r2844osteo', 'r2400carga', 'r1843pau'], ['Revisar silla, altura de pantalla y apoyo de brazos en los puestos de oficina.', 'Implementar pausas activas dirigidas y enseñar a manejar cargas.', 'Ofrecer valoración a quienes tienen síntomas que persisten.']),
@@ -133,10 +133,10 @@ _F = {
         ['r1843hab', 'd728', 'cst60'], ['Tener una política de prevención del consumo y divulgarla.', 'Ofrecer una ruta de ayuda confidencial, sin castigo por pedirla.', 'Evitar el licor en las actividades de la empresa.']),
     'audiometria': ('oido', 'La pérdida auditiva por ruido suele ser permanente, pero se puede prevenir.',
         ['Oír menos dificulta la comunicación y percibir alarmas o vehículos.', 'Algunos solventes, como el tolueno y el xileno, pueden aumentar el daño del ruido.', 'La pérdida avanza sin dolor y se nota tarde.'],
-        ['r2400ruido', 'r2844ruido', 'd1477ruido'], ['Confirmar los tamizajes alterados con audiometría clínica.', 'Medir el ruido en los puestos expuestos, incluida la diadema.', 'Reducir el ruido en la fuente antes de recurrir a la protección auditiva.']),
+        ['r2400ruido', 'r2844ruido', 'd1477ruido'], ['Facilitar que la IPS confirme los tamizajes alterados con audiometría clínica.', 'Medir el ruido en los puestos expuestos, incluida la diadema.', 'Reducir el ruido en la fuente antes de recurrir a la protección auditiva.']),
     'agudos': ('oido', 'Las frecuencias agudas suelen ser las primeras en afectarse por el ruido, antes de que la persona note que oye menos.',
         ['Un umbral elevado puede ser el inicio de una pérdida auditiva.', 'La edad, los audífonos y el ruido fuera del trabajo también influyen.', 'Sin una audiometría inicial no se puede saber si hubo cambio.'],
-        ['r2844ruido', 'r2400control'], ['Comparar con la audiometría de ingreso y repetirla en el control periódico.', 'Limitar el volumen de las diademas y alternar el oído.', 'Dar pausas lejos del ruido en los puestos expuestos.']),
+        ['r2844ruido', 'r2400control'], ['Programar la audiometría en el control periódico, para que la IPS la compare con la de ingreso.', 'Limitar el volumen de las diademas y alternar el oído.', 'Dar pausas lejos del ruido en los puestos expuestos.']),
     'visual': ('ojo', 'Una buena corrección y una buena iluminación reducen el cansancio y los errores.',
         ['El uso prolongado de pantallas puede causar fatiga visual, ardor y dolor de cabeza.', 'Un defecto sin corregir aumenta el riesgo al conducir u operar máquinas.', 'Los reflejos y la mala luz obligan a forzar la vista y la postura.'],
         ['r2400luz', 'retilap'], ['Facilitar la consulta de optometría a quienes requieren corrección o revisión.', 'Medir la iluminación y ubicar las pantallas sin reflejos.', 'Hacer pausas frecuentes para mirar a lo lejos.']),
@@ -148,21 +148,21 @@ _F = {
         ['l1355', 'r0312pyp', 'r1843pau'], ['Ofrecer un programa de alimentación saludable y actividad física, voluntario.', 'Mejorar la oferta de cafeterías y máquinas dispensadoras.', 'Hacer seguimiento del indicador de grupo, sin señalar a nadie por su peso.']),
     'laboratorio': ('laboratorio', 'Un resultado fuera del rango es una señal para consultar: debe confirmarlo e interpretarlo el médico tratante.',
         ['El colesterol y la glicemia altos no suelen dar síntomas.', 'Mantenidos en el tiempo, aumentan el riesgo de infarto, enfermedad cerebrovascular y diabetes.', 'Los turnos nocturnos y comer a deshoras dificultan el control.'],
-        ['r3280', 'l1355'], ['Remitir a la EPS los resultados fuera del rango.', 'Promover que cada persona asista al control de su EPS.', 'Unir esta acción con las de peso, ejercicio y tabaco.']),
+        ['r3280', 'l1355'], ['La IPS remite a la EPS los resultados fuera del rango; la empresa facilita el tiempo para asistir.', 'Promover que cada persona asista al control de su EPS.', 'Unir esta acción con las de peso, ejercicio y tabaco.']),
     'psico': ('mente', 'Es un tamizaje: muestra a qué parte de la población conviene ofrecerle una valoración, no quién tiene una enfermedad.',
         ['El malestar emocional que no se atiende afecta el sueño, la concentración y las relaciones.', 'Las cargas altas, el poco control sobre el trabajo y el maltrato pueden agravarlo.', 'El miedo al señalamiento hace que la gente no pida ayuda.'],
         ['l2460', 'r2764', 'l1090'], ['Divulgar una ruta de atención confidencial (EPS, ARL y líneas de apoyo).', 'Aplicar la batería de riesgo psicosocial y ejecutar su plan de intervención.', 'Entrenar a los jefes para escuchar y orientar, sin indagar diagnósticos.']),
-    'congruencia': ('balanza', 'Cuando lo que una persona valora y lo que puede hacer se alejan, suele aumentar la insatisfacción.',
+    'congruencia': ('balanza', 'Cuando lo que una persona valora y lo que puede hacer se alejan, puede aumentar la insatisfacción.',
         ['Una brecha sostenida entre trabajo y vida personal se relaciona con agotamiento.', 'Descuidar el autocuidado reduce la capacidad de recuperarse.', 'La insatisfacción puede terminar en ausentismo y retiro.'],
         ['l2191', 'r2646', 'l2460'], ['Respetar la desconexión y los descansos.', 'Preguntar en grupos qué dificulta el equilibrio y acordar cambios.', 'Dar herramientas de manejo del tiempo y del autocuidado.']),
     'diagnosticos': ('lupa', 'Reúne enfermedades comunes y las que podrían relacionarse con el trabajo: el origen se define caso por caso y no con este gráfico.',
-        ['Una enfermedad crónica sin control termina en incapacidades más largas.', 'Un diagnóstico frecuente en la población puede tener una causa común en las condiciones de trabajo.', 'Divulgar el diagnóstico de una persona viola su intimidad.'],
-        ['l1562e', 'r1843rem', 'r1843res'], ['Verificar que quienes tienen diagnóstico recibieron remisión y recomendaciones.', 'Dirigir las campañas del año a los primeros de la lista.', 'Estudiar con la ARL los casos con posible origen laboral.']),
+        ['Una enfermedad crónica sin control puede llevar a incapacidades más largas.', 'Un diagnóstico frecuente en la población puede tener una causa común en las condiciones de trabajo.', 'Divulgar el diagnóstico de una persona viola su intimidad.'],
+        ['l1562e', 'r1843rem', 'r1843res'], ['Pedir a la IPS que confirme, sin nombres, que se hicieron las remisiones.', 'Dirigir las campañas del año a los primeros de la lista.', 'Facilitar a la IPS y a la ARL la información de los puestos cuando estudien el origen de un caso.']),
     'sve': ('escudo', 'Agrupa los hallazgos por sistema del cuerpo para decidir qué programas de vigilancia necesita la empresa.',
         ['Sin un programa, los casos se atienden uno a uno y la causa sigue presente.', 'La falta de seguimiento permite que un hallazgo leve progrese.', 'No contar con vigilancia frente a un riesgo prioritario es un incumplimiento.'],
         ['r1843vig', 'd1072vig', 'r0312pyp'], ['Crear o ajustar el programa de vigilancia de los primeros sistemas de la lista.', 'Definir en cada programa población, metas, responsable e indicadores.', 'Revisar los resultados cada año con el médico y el COPASST o el vigía.']),
-    'porVigilar': ('escudo', 'Muestra a quiénes conviene dirigir la prevención, antes de que el síntoma se vuelva enfermedad.',
-        ['Esperar a que haya diagnóstico es llegar tarde.', 'Los hábitos y los síntomas se suman a la exposición del cargo.', 'Una prevención general, sin foco, llega a quien menos la necesita.'],
+    'porVigilar': ('escudo', 'Muestra a quiénes conviene dirigir la prevención, antes de que haya un diagnóstico.',
+        ['Un síntoma sin atención puede convertirse en enfermedad.', 'Los hábitos y los síntomas se suman a la exposición del cargo.', 'Una prevención general, sin foco, llega a quien menos la necesita.'],
         ['r1843dx', 'r0312pyp', 'r1843vig'], ['Usar este orden para armar el cronograma de promoción y prevención.', 'Invitar de forma voluntaria a las actividades de cada sistema.', 'Comparar esta cifra con la del siguiente período.']),
 }
 _ALIAS = {'colesterol_total': 'laboratorio', 'colesterol_ldl': 'laboratorio', 'trigliceridos': 'laboratorio', 'glicemia_pre': 'laboratorio',
@@ -199,19 +199,35 @@ _FORMA = {'genero': 'es de sexo', 'ciudad': 'vive en', 'profesion': 'declara com
 
 
 def _y(partes):
-    return partes[0] if len(partes) == 1 else f"{', '.join(partes[:-1])} y {partes[-1]}"
+    if len(partes) == 1:
+        return partes[0]
+    union = 'e' if re.match(r'h?i(?![aeo])|hi$', partes[-1].lower()) else 'y'
+    return f"{', '.join(partes[:-1])} {union} {partes[-1]}"
+
+
+def _el(valor):
+    """«El 12,3 %» o «Menos del 0,1 %», para empezar una frase."""
+    return f'El {fmt(valor)}' if valor >= 0.1 else 'Menos del 0,1 %'
+
+
+# Las filas que son un verbo no caben en «refiere …»
+_EN_FRASE = {'Fuma': 'tabaquismo', 'Toma medicamentos': 'uso de medicamentos', 'Usa anteojos': 'uso de anteojos', 'Usa lentes de contacto': 'uso de lentes de contacto'}
 
 
 def _nombre(f):
-    return re.sub(r'^\d+\. | \(fuera del mapa\)$', '', f.get('corto') or f['nombre'])
+    nombre = f.get('corto') or f['nombre']
+    return _EN_FRASE.get(nombre) or re.sub(r'^\d+\. | \(fuera del mapa\)$', '', nombre)
+
+
+def _agrupadas(filas):
+    return any(_AGRUPADA.match(f['nombre']) or f['porcentaje'] is None for f in filas)
 
 
 def suma(filas, nombres):
-    """Suma de filas publicadas, o None si alguna pudo quedar unida en «Otras…»: el total sería menor que el real."""
-    if not filas or any(_AGRUPADA.match(f['nombre']) for f in filas) or any(f['porcentaje'] is None for f in filas):
-        return None
-    total = sum(f['porcentaje'] for f in filas if f['nombre'] in nombres)
-    return min(total, 100) or None
+    """Suma de filas publicadas, o None si alguna pudo quedar unida en «Otras…» (el total sería menor que el real) o si son todos:
+    decirlo sería afirmar algo de cada persona."""
+    total = sum(f['porcentaje'] or 0 for f in filas if f['nombre'] in nombres)
+    return None if _agrupadas(filas) or total > 99.94 else total or None
 
 
 def _lectura_cargos(tipo, r):
@@ -236,8 +252,8 @@ def leer(tipo, filas, r):
         return '', None, ''
     if tipo == 'evaluaciones':
         texto = f"Lo que más se hizo fue {_y([f['nombre'].lower() + ' (' + fmt(f['porcentaje']) + ' de los exámenes)' for f in visibles[:2]])}."
-        baja = min(visibles, key=lambda f: f['asistencia'])
-        if len(visibles) > 1 and baja['asistencia'] < 100:
+        baja = min(filas, key=lambda f: f['asistencia'])  # también «Otros exámenes» y los que nadie se hizo
+        if len(filas) > 1 and baja['asistencia'] < 100:
             texto += f" La asistencia más baja es la de {baja['nombre'].lower()}: {fmt(baja['asistencia'])} de los citados."
         return texto, None, ''
     cifras = [f"{_nombre(f)} ({fmt(f['porcentaje'])})" for f in visibles]
@@ -247,20 +263,22 @@ def leer(tipo, filas, r):
         if tipo == 'congruencia':
             baja = visibles[-1]
             return (f"{'Entre las áreas con cifra publicable, la' if reservadas else 'La'} de menor congruencia es {_nombre(baja).lower()}: "
-                    f"{fmt(baja['porcentaje'])} la tiene alta."), baja['porcentaje'], f'{base} {verbo} {_nombre(baja).lower()}'
+                    f"la tiene alta el {fmt(baja['porcentaje'])}."), baja['porcentaje'], f'{base} {verbo} {_nombre(baja).lower()}'
         if tipo == 'condiciones':  # usar anteojos casi siempre encabeza y no es lo que más importa
             visibles = [f for f in visibles if not f['nombre'].startswith('Usa ')] or visibles
             cifras = [f"{_nombre(f).lower()} ({fmt(f['porcentaje'])})" for f in visibles]
-        texto = ('Entre lo que tiene cifra publicable están ' if reservadas or tipo == 'condiciones' else 'Lo más frecuente es ') + _y([c[0].lower() + c[1:] if tipo != 'diagnosticos' else c for c in cifras[:3]]) + '.'
+        texto = ((f"Entre lo que tiene cifra publicable está{'n' if len(cifras) > 1 else ''} ") if reservadas or tipo == 'condiciones' else 'Lo más frecuente es ') + _y([c[0].lower() + c[1:] if tipo != 'diagnosticos' else c for c in cifras[:3]]) + '.'
         if tipo == 'scl90':
             pasan = [_nombre(f).lower() for f in visibles if f['porcentaje'] > SCL90_ESPERADO]
-            texto += f" Se espera hasta un {SCL90_ESPERADO} % en cualquier población" + (f", y lo superan {_y(pasan)}." if pasan else '.')
+            texto += f" Se espera hasta un {SCL90_ESPERADO} % en cualquier población" + (f", y lo supera{'n' if len(pasan) > 1 else ''} {_y(pasan)}." if pasan else '.')
             return texto, None, ''  # destacar una sola dimensión se leería como un diagnóstico
         primero = visibles[0]
         return texto, primero['porcentaje'], f"{base} {verbo} {_nombre(primero) if tipo == 'diagnosticos' else _nombre(primero).lower()}"
-    if tipo == 'genero' and len(visibles) == 2:
-        por = {f['nombre']: fmt(f['porcentaje']) for f in visibles}
-        texto = f"El {por['Femenino']} son mujeres y el {por['Masculino']}, hombres."
+    if tipo == 'genero':
+        frases = [f"{_el(f['porcentaje'])} son {'mujeres' if f['nombre'] == 'Femenino' else 'hombres'}" for f in visibles]
+        texto = f"{frases[0]}{f' y {frases[1][0].lower() + frases[1][1:]}' if len(frases) > 1 else ''}."
+    elif tipo == 'conceptos' and len(cifras) == 1:
+        texto = f'El concepto más frecuente es {cifras[0][0].lower() + cifras[0][1:]}.'
     elif tipo == 'conceptos':
         texto = f'Los conceptos más frecuentes son {_y([c[0].lower() + c[1:] for c in cifras[:2]])}.'
     else:
@@ -271,17 +289,22 @@ def leer(tipo, filas, r):
         nombres, frase, base = _SUMAS[tipo]
         valor = suma(filas, nombres)
         prueba = base == _RESULTADO
+        if valor is None and base == _EVALUADOS and _agrupadas(filas):  # no es un dato de salud reservado: sirve el mínimo
+            valor = sum(f['porcentaje'] for f in filas if f['nombre'] in nombres) or None
+            base = f'{base}, como mínimo,'
         if valor is None:
             texto, valor, frase = ('', None, '') if prueba else (texto, None, '')
         else:
-            dicho = f'El {fmt(valor)} {base} {frase}.'
+            dicho = f'{_el(valor)} {base} {frase}.'
             texto = dicho if prueba else f'{texto} {dicho}'
     else:
         base = f"de los ubicados en {tipo_ciudad(tipo, r)}" if tipo.startswith('mapa') else _EVALUADOS
         valor, frase = visibles[0]['porcentaje'], f"{_FORMA.get(tipo, 'vive en')} {_nombre(visibles[0]).lower() if tipo in ('genero', 'profesion') else _nombre(visibles[0])}"
     falta = sum(f['porcentaje'] for f in filas if f.get('sinDato') and f['nombre'] in ('No reporta', 'Otro o no reporta'))
     if falta >= 10:
-        texto += f' El {fmt(falta)} no reportó el dato, así que las demás cifras pueden ser mayores.'
+        texto += f' No hay dato del {fmt(falta)} de los evaluados, así que las demás cifras pueden ser mayores.'
+    if falta >= 20:  # con tantos sin dato, destacar una cifra engaña
+        valor = None
     return texto.strip(), valor, f'{base} {frase}' if valor else ''
 
 
@@ -324,12 +347,12 @@ def ejes(r):
         ('Salud mental y descanso', 'mente', 'El sueño, el dolor de cabeza y el malestar emocional suelen ir juntos y pueden responder a la carga, los turnos o situaciones personales. La batería de riesgo psicosocial permite saber qué intervenir.',
          [('señala riesgo psicosocial', fila(r['exposicion'], 'Psicosocial')), ('refiere problemas de sueño', fila(r['sintomas'], 'Problemas de sueño')), ('refiere dolor de cabeza frecuente', fila(r['sintomas'], 'Dolor de cabeza frecuente')),
           ('obtuvo puntaje alto en ansiedad', de('ansiedad')), ('obtuvo puntaje alto en depresión', de('depresion'))]),
-        ('Corazón y metabolismo', 'corazon', 'Son factores que se suman entre sí y casi todos se pueden cambiar. Un solo programa de hábitos saludables los atiende al tiempo.',
+        ('Corazón y metabolismo', 'corazon', 'Son factores que se suman entre sí y casi todos se pueden cambiar. Un programa de hábitos saludables ayuda con varios al tiempo; la presión, la glicemia y el colesterol necesitan además control médico.',
          [('tiene sobrepeso u obesidad', de('imc')), ('hace poco ejercicio', de('ejercicio')), ('fuma', fila(r['condiciones'], 'Fuma')), ('refiere presión alta', fila(r['condiciones'], 'Presión arterial alta')),
           ('tiene familiares con hipertensión', fila(r['familiares'], 'Hipertensión')), ('tiene colesterol fuera de rango', de('colesterol_total')), ('tiene glicemia fuera de rango', de('glicemia_pre'))]),
         ('Audición', 'oido', 'La molestia que refiere el trabajador y lo que muestra la audiometría deben leerse junto con la medición de ruido del puesto. Sin esa medición no se puede hablar de causa.',
          [('refiere molestia por ruido', fila(r['sintomas'], 'Molestia o jaqueca por ruido')), ('tiene disminución auditiva', de('audiometria')), ('tiene elevadas las frecuencias agudas', de('agudos'))]),
-        ('Visión', 'ojo', 'La necesidad de corrección, el dolor de cabeza y la iluminación del puesto se relacionan. Corregir la vista sin corregir la luz resuelve solo la mitad.',
+        ('Visión', 'ojo', 'La necesidad de corrección, el dolor de cabeza y la iluminación del puesto se relacionan. Conviene revisar a la vez la corrección visual y la luz del puesto.',
          [('requiere corrección o revisión visual', de('visual')), ('usa anteojos', fila(r['condiciones'], 'Usa anteojos')), ('refiere dolor de cabeza frecuente', fila(r['sintomas'], 'Dolor de cabeza frecuente'))]),
     ]
     salida = [{'titulo': t, 'escena': escena(e), 'texto': x, 'datos': [{'frase': f, 'porcentaje': v} for f, v in datos if v]} for t, e, x, datos in temas]

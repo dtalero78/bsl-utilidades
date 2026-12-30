@@ -105,7 +105,7 @@ table.calor { width: calc(100% + 1.4mm); table-layout: fixed; border-collapse: s
 .calor tr { break-inside: avoid; }
 
 /* Ficha: un gráfico con su análisis, una por hoja. `ancha` es la de los mapas, las tablas por cargo y las listas largas */
-.arriba, .analisis, .ia { break-inside: avoid; } .ficha + .ficha { break-before: page; }
+.arriba, .analisis, .ia { break-inside: avoid; } .ficha ~ .ficha { break-before: page; }
 .ficha h2 { font-size: 17pt; letter-spacing: -.3pt; } .ficha .nota { font-size: 8.8pt; }
 .arriba { display: table; table-layout: fixed; width: 100%; margin-top: 4mm; }
 .arriba > div { display: table-cell; vertical-align: top; } .arriba > .dibujo { width: 78mm; } .arriba > .grafico { padding-right: 8mm; }
@@ -124,10 +124,11 @@ table.calor { width: calc(100% + 1.4mm); table-layout: fixed; border-collapse: s
 .ia { background: #eaf6f2; border-radius: 3mm; padding: 3mm 4.5mm; margin-top: 3.5mm; font-size: 9.6pt; line-height: 1.45; } .ia strong { color: #0b5d45; font-weight: 700; } .ia p { white-space: pre-line; }
 .ancha .arriba > .dibujo { width: 62mm; } .ancha .escena { width: 54mm; height: 33.75mm; } .ancha .diez { width: 54mm; height: 9.45mm; margin-top: 1.5mm; } .ancha .dibujo { padding: 2mm 4mm 2.5mm; }
 .ancha .dibujo p { font-size: 8.8pt; margin-top: 1.5mm; } .ancha .dibujo p strong { font-size: 13pt; } .ancha .lectura { margin-top: 0; font-size: 10.4pt; } .ancha .analisis { margin-top: 3mm; } .ancha .analisis > div { font-size: 8.8pt; }
-/* Con una recomendación larga de la IA todo se aprieta para que siga cabiendo en la hoja */
+/* Con una recomendación larga de la IA o una tabla larga todo se aprieta para que siga cabiendo en la hoja */
 .densa .arriba > .dibujo { width: 62mm; } .densa .escena { width: 54mm; height: 33.75mm; } .densa .diez { width: 54mm; height: 9.45mm; margin-top: 1.5mm; } .densa .dibujo { padding: 2mm 4mm 2.5mm; }
 .densa .dibujo p { font-size: 8.8pt; margin-top: 1.5mm; } .densa .dibujo p strong { font-size: 13pt; } .densa .lectura { font-size: 10pt; margin-top: 3mm; } .densa .analisis { margin-top: 3mm; }
-.densa .analisis > div { font-size: 8.6pt; line-height: 1.36; } .densa .analisis li { margin-bottom: 1.2mm; } .densa .ia { font-size: 8.8pt; line-height: 1.38; margin-top: 2mm; padding: 2.4mm 4mm; } .densa .arriba .barra { margin-bottom: 2.4mm; } .densa .zonas { height: 50mm; } .densa .mapa .barra { margin-bottom: 1.6mm; }
+.densa .analisis > div { font-size: 8.6pt; line-height: 1.36; } .densa .analisis li { margin-bottom: 1.2mm; } .densa .ia { font-size: 8.8pt; line-height: 1.38; margin-top: 2mm; padding: 2.4mm 4mm; } .densa .arriba .barra { margin-bottom: 2.4mm; } .densa .calor { font-size: 7.8pt; border-spacing: .5mm; } .densa .calor td { padding: .95mm 1mm; } .densa .dos .barra { margin-bottom: 1.3mm; }
+.densa .zonas { height: 50mm; } .densa .mapa .barra { margin-bottom: 1.6mm; }
 .eje { display: table; table-layout: fixed; width: 100%; break-inside: avoid; border-top: .7pt solid var(--linea); padding: 3.5mm 0; }
 .eje > div { display: table-cell; vertical-align: top; } .eje > div:first-child { width: 42mm; } .eje .escena { width: 36mm; height: 22.5mm; }
 .eje p { font-size: 9.2pt; color: var(--suave); margin: 1mm 0 2mm; } .eje .datos span { display: inline-block; font-size: 8.8pt; margin-right: 5mm; } .eje .datos strong { font-weight: 700; color: var(--azul); }
@@ -202,10 +203,10 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 {% endmacro %}
 
 {# Un gráfico con su análisis. `ancho`: el gráfico ocupa todo el renglón y el dibujo va al lado de la lectura #}
-{% macro ficha(tipo, titulo, nota='', ancho=False) %}{% set f = fichas[tipo] %}
+{% macro ficha(tipo, titulo, nota='', ancho=False, filas=0) %}{% set f = fichas[tipo] %}
 {% set dibujo %}{{ f.escena|safe }}{% if f.valor %}{{ f.diez|safe }}<p><strong>{{ pct(f.valor) }}</strong> {{ f.frase }}</p>{% endif %}{% endset %}
 {% set lectura %}{% if f.lectura %}<strong>{{ f.lectura }}</strong> {% endif %}<span>{{ f.contexto }}</span>{% endset %}
-<section class="ficha{% if ancho %} ancha{% endif %}{% if recomendaciones_ia.get(tipo, '')|length > 330 %} densa{% endif %}"><h2>{{ titulo }}</h2>{% if nota %}<p class="nota">{{ nota }}</p>{% endif %}
+<section class="ficha{% if ancho %} ancha{% endif %}{% if filas > 7 or recomendaciones_ia.get(tipo, '')|length > 330 %} densa{% endif %}"><h2>{{ titulo }}</h2>{% if nota %}<p class="nota">{{ nota }}</p>{% endif %}
     {% if ancho %}{{ caller() }}<div class="arriba"><div class="grafico"><p class="lectura">{{ lectura }}</p></div><div class="dibujo">{{ dibujo }}</div></div>
     {% else %}<div class="arriba"><div class="grafico">{{ caller() }}</div><div class="dibujo">{{ dibujo }}</div></div><p class="lectura">{{ lectura }}</p>{% endif %}
     <div class="analisis">
@@ -216,7 +217,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% if recomendaciones_ia.get(tipo) %}<div class="ia"><strong>Recomendaciones para esta población</strong><p>{{ recomendaciones_ia[tipo] }}</p></div>{% endif %}
 </section>{% endmacro %}
 {# La de barras: con muchas filas, las barras van en dos columnas para que todo quepa en la hoja #}
-{% macro ficha_barras(tipo, titulo, filas, nota='', pie='', vacio='') %}{% set larga = filas|length > 8 %}{% call ficha(tipo, titulo, nota, larga) %}
+{% macro ficha_barras(tipo, titulo, filas, nota='', pie='', vacio='') %}{% set larga = filas|length > 7 %}{% call ficha(tipo, titulo, nota, larga, filas|length // 2) %}
     {% if filas %}{{ barras(filas, 'dos' if larga else '') }}{% else %}<p class="aviso">{{ vacio }}</p>{% endif %}{% if pie %}<p class="nota" style="margin-bottom: 2mm">{{ pie }}</p>{% endif %}{% endcall %}{% endmacro %}
 {% macro pruebas(lista, quienes='Con resultado') %}{% for p in lista %}{{ ficha_barras(p.id, p.nombre, p.filas, quienes ~ ': ' ~ pct(p.cobertura) ~ ' de los evaluados', p.nota, p.vacio or 'El resultado no se publica porque permitiría identificar a las personas.') }}{% endfor %}{% endmacro %}
 {% macro seccion(letra, titulo) %}<h1 class="seccion" id="s-{{ letra }}"><b>{{ letra }}</b>{{ titulo }}</h1>{% endmacro %}
@@ -309,9 +310,9 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {{ ficha_barras('estadoCivil', 'Estado civil', distribuciones.estadoCivil) }}
     {{ ficha_barras('nivelEducativo', 'Nivel educativo', distribuciones.nivelEducativo) }}
     {{ ficha_barras('hijos', 'Número de hijos', distribuciones.hijos) }}
-    {% if informe.hogar %}{{ ficha_barras('hogar', 'Personas en el hogar', informe.hogar, 'Incluido el trabajador') }}{% endif %}
+    {% if informe.hogar %}{{ ficha_barras('hogar', 'Personas en el hogar', informe.hogar, 'Incluido el trabajador') }}{% else %}<p class="aviso">Personas en el hogar: no se preguntó en las evaluaciones de este período.</p>{% endif %}
     {% if informe.estrato %}{% call ficha('estrato', 'Estrato socioeconómico', informe.estrato_nota) %}{{ columnas(informe.estrato) }}{% endcall %}
-    {% else %}<h2>Estrato socioeconómico</h2><p class="aviso">No hay datos del estrato en las evaluaciones de este período.</p>{% endif %}
+    {% else %}<p class="aviso">Estrato socioeconómico: no hay datos en las evaluaciones de este período.</p>{% endif %}
     {{ ficha_barras('ciudad', 'Ciudad de residencia', distribuciones.ciudadResidencia) }}
     {% for m in informe.mapas %}{% call ficha('mapa' ~ m.id, 'Dónde viven en ' ~ m.ciudad ~ ', por ' ~ m.etiqueta, 'Porcentaje de los trabajadores ubicados por su dirección en ' ~ m.ciudad ~ ', que son el ' ~ pct(m.cobertura) ~ ' de los evaluados. Sin color: sin datos suficientes para mostrar la zona.', True) %}
         <div class="mapa"><div>{{ mapa(m) }}</div><div>{{ barras(m.filas) }}</div></div>{% endcall %}{% endfor %}
@@ -335,15 +336,15 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 </div>
 
 <!-- c) -->
-<div class="salto">
+<div{% if informe.hay_antecedentes %} class="salto"{% else %} style="margin-top: 11mm"{% endif %}>
     {{ seccion('c', 'Exposición laboral actual, por cargo u oficio') }}
     {% if informe.hay_exposicion %}
     {{ ficha_barras('exposicion', 'Lo que manifiestan los trabajadores', informe.exposicion, 'Respondió el ' ~ pct(informe.exposicion_cobertura) ~ ' de los evaluados. Una persona puede señalar varios.') }}
-    {% call ficha('riesgosCargo', 'Riesgos que señala cada cargo', raya, True) %}{{ calor(factores_columnas, 'riesgos') }}{% endcall %}
-    {% else %}<p class="aviso">Los factores de riesgo del cargo actual no se registraron en este período.</p>{% endif %}
-    {% call ficha('sintomasCargo', 'Síntomas por cargo', 'Sobre quienes respondieron cada pregunta. ' ~ raya, True) %}
+    {% call ficha('riesgosCargo', 'Riesgos que señala cada cargo', raya, True, informe.por_cargo|length) %}{{ calor(factores_columnas, 'riesgos') }}{% endcall %}
+    {% else %}<p class="aviso">Los factores de riesgo del cargo actual no se registraron en este período.</p><div class="salto"></div>{% endif %}
+    {% call ficha('sintomasCargo', 'Síntomas por cargo', 'Sobre quienes respondieron cada pregunta; la encuesta la contestó el ' ~ pct(informe.encuesta_cobertura) ~ ' de los evaluados. ' ~ raya, True, informe.por_cargo|length) %}
         {{ calor([('Parte de la población', 'poblacion'), ('Dolor de espalda u hormigueos', 'sintoma_osteo'), ('Molestia por ruido', 'sintoma_ruido'), ('Problemas de sueño', 'sintoma_sueno')], '') }}{% endcall %}
-    {% call ficha('hallazgosCargo', 'Hallazgos objetivos por cargo', 'Diagnósticos del médico y pruebas alteradas, sobre quienes tienen resultado. ' ~ raya, True) %}
+    {% call ficha('hallazgosCargo', 'Hallazgos objetivos por cargo', 'Diagnósticos del médico y pruebas alteradas, sobre quienes tienen resultado. ' ~ raya, True, informe.por_cargo|length + (8 if exposicion_empresa else 0)) %}
         {{ calor([('Audiometría alterada', 'audio'), ('Visión alterada', 'visual'), ('Diagnóstico osteomuscular', 'dx_osteo')], '') }}{% endcall %}
     {% if exposicion_empresa %}<div class="tarjeta" style="margin-top: 6mm"><h2>Exposición informada por la empresa</h2><p class="nota">Matriz de peligros o perfiles de cargo</p><p class="libre" style="margin-top: 2mm">{{ exposicion_empresa }}</p></div>{% endif %}
 </div>
@@ -353,7 +354,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {{ seccion('d', 'Sintomatología reportada') }}
     {% set varias = 'Respondió la encuesta de salud el ' ~ pct(informe.encuesta_cobertura) ~ ' de los evaluados. Una persona puede reportar varias condiciones, por eso no suman 100 %.' %}
     {% if informe.sintomas %}{{ ficha_barras('sintomas', 'Síntomas', informe.sintomas, varias) }}
-    {% else %}<p class="aviso">No hay respuestas suficientes sobre síntomas, o ningún trabajador los reportó.</p>{% endif %}
+    {% else %}<p class="aviso">La encuesta de síntomas no se hizo o tuvo muy pocas respuestas en este período.</p>{% endif %}
     {% if informe.condiciones %}{{ ficha_barras('condiciones', 'Antecedentes de salud y hábitos', informe.condiciones, varias) }}{% endif %}
     {% if informe.familiares %}{{ ficha_barras('familiares', 'Antecedentes familiares', informe.familiares, varias) }}{% endif %}
     {{ pruebas(informe.habitos, 'Respondió') }}
@@ -363,8 +364,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 <div class="salto">
     {{ seccion('e', 'Resultados generales de las pruebas') }}
     {{ pruebas(informe.pruebas) }}
-    {% if informe.psicologicas %}{% if informe.pruebas %}<div class="salto"></div>{% endif %}<p class="entrada">Pruebas psicológicas, de quienes las presentaron. No reemplazan la batería de riesgo psicosocial.</p>
-    {{ pruebas(informe.psicologicas) }}{% endif %}
+    {{ pruebas(informe.psicologicas, 'Prueba psicológica; no reemplaza la batería de riesgo psicosocial. Con resultado') }}
     {% if not informe.pruebas and not informe.psicologicas %}<p class="aviso">No hay pruebas complementarias con resultados suficientes para publicarlos sin identificar a las personas.</p>{% endif %}
 </div>
 
@@ -374,13 +374,14 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% if informe.diagnosticos %}{{ ficha_barras('diagnosticos', 'Diagnósticos', informe.diagnosticos, 'Registrados por el médico') }}{% endif %}
     {% if informe.sve %}{{ ficha_barras('sve', 'Vigilancia por sistema', informe.sve, 'Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada') }}{% endif %}
     {% if not informe.diagnosticos and not informe.sve %}<p class="aviso">No hay diagnósticos para presentar en este período.</p>{% endif %}
-    {% if informe.por_vigilar %}{{ ficha_barras('porVigilar', 'Prevención por sistema', informe.por_vigilar, 'Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta.') }}{% endif %}
+    {% if informe.por_vigilar %}{{ ficha_barras('porVigilar', 'Prevención por sistema', informe.por_vigilar, 'Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta, que son el ' ~ pct(informe.encuesta_cobertura) ~ ' de los evaluados.') }}{% endif %}
 </div>
 
 <!-- g) y h) -->
 <div class="salto parte">
     {{ seccion('g', 'Análisis de los hallazgos') }}
     {% if analisis_medico %}<p class="libre" style="margin-bottom: 3mm">{{ analisis_medico }}</p>{% endif %}
+    {% if 0 < informe.encuesta_cobertura < 80 %}<p class="nota" style="margin-bottom: 2mm">Los síntomas y antecedentes se calculan sobre el {{ pct(informe.encuesta_cobertura) }} de los evaluados, que respondió la encuesta de salud.</p>{% endif %}
     {% for a in informe.analisis %}<div class="punto"><i></i><p>{{ a }}</p></div>{% endfor %}
     {% if ejes %}<h2 style="margin: 8mm 0 1mm">Lectura integrada por tema</h2><p class="nota" style="margin-bottom: 3mm">Reúne las cifras de las secciones anteriores. Cada una se calcula sobre quienes respondieron o tienen resultado; no siempre son las mismas personas.</p>
     {% for e in ejes %}<div class="eje"><div>{{ e.escena|safe }}</div><div><h2>{{ e.titulo }}</h2><p>{{ e.texto }}</p>

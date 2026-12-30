@@ -799,8 +799,18 @@ def test_la_lectura_solo_repite_cifras_publicadas():
     assert '«A» (40,0 %)' in texto and 'ruido' not in texto and 'sueño' not in texto  # falta una cifra; diferencia pequeña
     # Con algo reservado no hay superlativos
     filas = [{'nombre': 'Dolor de espalda', 'porcentaje': 30}, {'nombre': 'Otros síntomas', 'porcentaje': None}]
-    assert A.leer('sintomas', filas, r)[0] == 'Entre lo que tiene cifra publicable están dolor de espalda (30,0 %).'
+    assert A.leer('sintomas', filas, r)[0] == 'Entre lo que tiene cifra publicable está dolor de espalda (30,0 %).'
     assert A.leer('audiometria', [{'nombre': 'Audición normal', 'porcentaje': 100}], r) == ('', None, '')  # no dice que todos estén bien
+    # La asistencia más baja se busca en toda la tabla, también en «Otros exámenes» y en lo que nadie se hizo
+    ex = lambda n, p, a: {'nombre': n, 'porcentaje': p, 'asistencia': a}
+    assert 'la de egreso: 0,0 %' in A.leer('evaluaciones', [ex('Ingreso', 90, 95), ex('Egreso', 0, 0), ex('Otros exámenes', 10, 20)], r)[0]
+    assert 'la de otros exámenes: 20,0 %' in A.leer('evaluaciones', [ex('Ingreso', 90, 95), ex('Otros exámenes', 10, 20)], r)[0]
+    # Que lo hagan todos no se afirma; lo unido en «Otras…» de un dato que no es de salud se dice como mínimo
+    f = lambda n, p, **k: {'nombre': n, 'porcentaje': p, **k}
+    assert A.leer('licor', [f('1 día a la semana', 60), f('2 o más días a la semana', 40)], r)[1] is None
+    assert 'El 45,0 % de los evaluados, como mínimo, tiene hijos' in A.leer('hijos', [f('Sin hijos', 50), f('1 hijo', 45), f('Otras categorías', 5)], r)[0]
+    assert A.leer('estrato', [f('Estrato 2', 15), f('No reporta', 85, sinDato=True)], r)[1] is None
+    assert A._y(['cáncer', 'infartos']) == 'cáncer e infartos' and A._y(['a', 'hierro']) == 'a y hierro'
     assert A.leer('scl90', [{'nombre': 'Depresión', 'porcentaje': 20}], r)[1] is None
 
 
