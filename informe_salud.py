@@ -976,20 +976,16 @@ def construir_informe(personas, historias=()):
     r['psicologicas'] = resultados_psicologicos(personas)
 
     # f) diagnósticos
-    conteo, nombres, sensibles = {}, {}, False
+    conteo, nombres = {}, {}
     for p in personas:
         for dx in p['dx']:
             if _DX_SENSIBLE.search(plano(dx)):
-                sensibles = True
                 continue
             conteo[plano(dx)] = conteo.get(plano(dx), 0) + 1
             nombres.setdefault(plano(dx), dx.capitalize() if not re.search(r'\d', dx) else dx)
-    filas, resto = _publicar_casos([(nombres[k], c, total) for k, c in conteo.items()], 'Otros diagnósticos')
-    r['diagnosticos'] = filas[:15]
-    if len(filas) > 15 or sensibles:
-        resto = 'Otros diagnósticos'
-    if resto:
-        r['diagnosticos'].append({'nombre': resto, 'porcentaje': None})
+    filas, _ = _publicar_casos([(nombres[k], c, total) for k, c in conteo.items()], 'Otros diagnósticos')
+    # La fila sin cifra va siempre: si faltara, se leería que nadie tiene ningún otro diagnóstico
+    r['diagnosticos'] = filas[:15] + [{'nombre': 'Otros diagnósticos', 'porcentaje': None}]
 
     # Vigilancia: diagnóstico del médico o, en visual y auditivo, prueba alterada
     casos = {sid: 0 for sid, _, _ in SISTEMAS}
@@ -1003,8 +999,8 @@ def construir_informe(personas, historias=()):
             casos[s] += 1
     # Los sistemas de 1 o 2 personas van juntos y sin nombrarlos: decir «Salud mental: agrupado» ya las señala
     ids = {n: s for s, n in NOMBRE_SISTEMA.items()}
-    filas, resto = _publicar_casos([(NOMBRE_SISTEMA[s], c, total) for s, c in casos.items()], 'Otros sistemas')
-    r['sve'] = [{'id': ids[f['nombre']], **f} for f in filas] + ([{'id': None, 'nombre': resto, 'porcentaje': None}] if resto else [])
+    filas, _ = _publicar_casos([(NOMBRE_SISTEMA[s], c, total) for s, c in casos.items()], 'Otros sistemas')
+    r['sve'] = [{'id': ids[f['nombre']], **f} for f in filas] + ([{'id': None, 'nombre': 'Otros sistemas', 'porcentaje': None}] if len(filas) < len(casos) else [])
 
     r['por_vigilar'] = por_vigilar(personas)
 
@@ -1065,7 +1061,7 @@ def _analisis(r):
                   'Por diagnóstico médico o prueba alterada, el hallazgo más frecuente es del grupo ') +
                  (' y ' if reservado else '; le sigue ').join(f"{s['nombre'].lower()} ({fmt(s['porcentaje'])})" for s in vigilados[:2]) + '.')
     elif r['sve']:
-        a.append('Hay diagnósticos o pruebas alteradas cuya frecuencia no se publica porque permitiría identificar a las personas.')
+        a.append('La frecuencia de los diagnósticos y las pruebas alteradas no se publica: son de muy pocas personas o de ninguna, o permitiría identificar a alguien.')
     seguir = [f for f in r['por_vigilar'] if f['porcentaje'] is not None and f['porcentaje'] >= PREVALENCIA_RELEVANTE][:2]
     if seguir:
         a.append('Hay trabajadores que refieren síntomas, antecedentes o hábitos y conviene dirigir a ellos la prevención: ' +

@@ -707,6 +707,15 @@ def test_no_oculta_lo_que_no_es_sensible(dx):
     assert not S._DX_SENSIBLE.search(S.plano(dx))
 
 
+@pytest.mark.parametrize('comunes', [0, 8])
+def test_sin_mas_diagnosticos_no_se_distingue_de_uno_o_dos(comunes):
+    def informe(raros):
+        dx = lambda i: 'LUMBAGO M545' if i < comunes else 'ASMA J459' if i < comunes + raros else ''
+        r = S.construir_informe(armar([historia(i, mdDx1=dx(i)) for i in range(20)]))
+        return r['diagnosticos'], r['sve'], r['analisis'], r['recomendaciones']
+    assert informe(0) == informe(1) == informe(2) and informe(0)[0][-1]['porcentaje'] is None and informe(0)[1][-1]['porcentaje'] is None
+
+
 def test_ninguno_no_se_distingue_de_uno_o_dos():
     def familiares(infartos):
         fs = [form(i, familia_hipertension='SI' if i < 9 else 'NO', familia_diabetes='SI' if i < 8 else 'NO', familia_cancer='SI' if i < 7 else 'NO',

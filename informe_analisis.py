@@ -103,7 +103,7 @@ _F = {
         ['d1072pel', 'd1295'], ['Verificar que cada oficio esté en la matriz de peligros.', 'Entregar a la IPS el perfil de cada cargo para orientar los exámenes.', 'Capacitar según el oficio, no con un solo contenido para todos.']),
     'antecedentes': ('riesgos', 'Lo que una persona vivió en otros empleos cuenta: algunos efectos aparecen años después.',
         ['La exposición anterior a ruido, polvos o químicos puede manifestarse más tarde.', 'Una exposición nueva se suma a la que ya se traía.', 'Sin este registro es difícil estudiar el origen de una enfermedad.'],
-        ['d1477', 'r1843tipos'], ['Tener en cuenta los antecedentes al definir los exámenes de cada persona.', 'Controlar la exposición actual a los mismos factores, sin limitar a nadie por su historia laboral.', 'La IPS conserva los exámenes de ingreso y los usa como punto de comparación.']),
+        ['d1477', 'r1843tipos'], ['Pedir a la IPS que tenga en cuenta los antecedentes al definir los exámenes.', 'Controlar la exposición actual a los mismos factores, sin limitar a nadie por su historia laboral.', 'La IPS conserva los exámenes de ingreso y los usa como punto de comparación.']),
     'exposicion': ('riesgos', 'Es la percepción de quienes hacen el trabajo, y suele señalar peligros que una inspección no ve.',
         ['Biomecánico: dolor y lesiones de espalda, hombros y manos.', 'Psicosocial: estrés, ansiedad y problemas de sueño.', 'Físico, químico, biológico y de seguridad: daños a la audición, la piel o los pulmones, infecciones y accidentes.'],
         ['d1072pel', 'd1072con', 'd1295'], ['Comparar esta percepción con la matriz de peligros y corregir las diferencias.', 'Aplicar los controles en su orden: primero la fuente y por último la protección personal.', 'Contarles a los trabajadores qué se hizo con lo que reportaron.']),
@@ -161,7 +161,7 @@ _F = {
     'sve': ('escudo', 'Agrupa los hallazgos por sistema del cuerpo para decidir qué programas de vigilancia necesita la empresa.',
         ['Sin un programa, los casos se atienden uno a uno y la causa sigue presente.', 'La falta de seguimiento permite que un hallazgo leve progrese.', 'No contar con vigilancia frente a un riesgo prioritario es un incumplimiento.'],
         ['r1843vig', 'd1072vig', 'r0312pyp'], ['Crear o ajustar el programa de vigilancia de los primeros sistemas de la lista.', 'Definir en cada programa población, metas, responsable e indicadores.', 'Revisar los resultados cada año con el médico y el COPASST o el vigía.']),
-    'porVigilar': ('escudo', 'Muestra a quiénes conviene dirigir la prevención, antes de que haya un diagnóstico.',
+    'porVigilar': ('escudo', 'Muestra a quiénes conviene dirigir la prevención, para actuar a tiempo.',
         ['Un síntoma sin atención puede convertirse en enfermedad.', 'Los hábitos y los síntomas se suman a la exposición del cargo.', 'Una prevención general, sin foco, llega a quien menos la necesita.'],
         ['r1843dx', 'r0312pyp', 'r1843vig'], ['Usar este orden para armar el cronograma de promoción y prevención.', 'Invitar de forma voluntaria a las actividades de cada sistema.', 'Comparar esta cifra con la del siguiente período.']),
 }
