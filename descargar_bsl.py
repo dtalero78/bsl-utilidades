@@ -10066,7 +10066,7 @@ def _calcular_informe(cod_empresa, fecha_inicio, fecha_fin):
         'ciudadResidencia': contar_ciudad_residencia(formularios),
         'profesionUOficio': contar_profesion(formularios),
     }
-    return datos, personas, estadisticas, informe_salud.construir_informe(personas)
+    return datos, personas, estadisticas, informe_salud.construir_informe(personas, datos['historias'])
 
 
 @app.route('/api/informe-condiciones-salud', methods=['GET'])

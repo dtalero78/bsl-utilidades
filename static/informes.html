@@ -46,6 +46,11 @@
             <button id="btnRecomendacionesIA" class="secundario" onclick="generarTodasLasRecomendaciones()">Generar recomendaciones con IA</button>
         </section>
 
+        <div id="bloqueEvaluaciones">
+            <h2 class="parte">Evaluaciones y conceptos médicos</h2>
+            <div id="vistaEvaluaciones" class="rejilla"></div>
+        </div>
+
         <h2 class="parte"><b>a</b>Información sociodemográfica</h2>
         <div class="rejilla">
             <section class="tarjeta" data-ia="genero"><h3>Sexo</h3><div id="dist-genero"></div></section>
@@ -304,12 +309,22 @@
             document.querySelectorAll('.completar').forEach(x => x.classList.toggle('hidden', !n.detalle));
             if (!n.detalle) {
                 ['vistaEstrato', 'vistaExposicion', 'vistaSintomas', 'vistaPruebas', 'vistaDiagnosticos', 'vistaAnalisis'].forEach(id => poner(id, aviso(n.limitaciones[0])));
-                ['tarjetaHogar', 'vistaMapas', 'bloquePsicologicas'].forEach(id => document.getElementById(id).classList.add('hidden'));
+                ['tarjetaHogar', 'vistaMapas', 'bloquePsicologicas', 'bloqueEvaluaciones'].forEach(id => document.getElementById(id).classList.add('hidden'));
                 return;
             }
+            const evaluaciones = () => {
+                const t = calor(['Tipo', 'Del total', 'Asistencia'], n.evaluaciones.map(f => [f.nombre, f.porcentaje, f.asistencia]));
+                t.querySelector('table').style.minWidth = '0';
+                t.querySelectorAll('td').forEach(td => Object.assign(td.style, { background: '', whiteSpace: 'nowrap', padding: '8px 4px' }));
+                t.querySelectorAll('th').forEach(th => { th.style.overflowWrap = 'normal'; th.style.paddingInline = '2px'; });
+                return t;
+            };
+            poner('vistaEvaluaciones', ...(n.evaluaciones.length ? [tarjeta('Exámenes realizados', 'Asistencia: a cuántas de las personas citadas se les hizo.', evaluaciones(), '', 'evaluaciones')] : []),
+                tarjeta('Conceptos médicos', 'El de la evaluación más reciente de cada trabajador.', barras(n.conceptos), '', 'conceptos'));
             poner('vistaEstrato', n.hay_estrato ? barras(n.estrato) : aviso('No hay datos del estrato en este período.'), ...(n.estrato_nota ? [elemento('p', n.estrato_nota, 'nota')] : []));
             poner('vistaMapas', ...n.mapas.map(m => tarjeta(`Dónde viven en ${m.ciudad}, por ${m.etiqueta}`,
                 `Ubicados por su dirección en ${m.ciudad}: ${pctTexto(m.cobertura)} de los evaluados. Sin color: sin datos suficientes para mostrar la zona. Un tono más oscuro indica más personas.`, mapaZonas(m), n.mapas.length === 1 ? 'ancha' : '', `mapa${m.id}`)));
+            document.getElementById('bloqueEvaluaciones').classList.remove('hidden');
             document.getElementById('tarjetaHogar').classList.toggle('hidden', !n.hay_hogar);
             document.getElementById('vistaMapas').classList.toggle('hidden', !n.mapas.length);
             document.getElementById('bloquePsicologicas').classList.toggle('hidden', !n.psicologicas.length);
@@ -325,7 +340,9 @@
                     [['Población', 'poblacion'], ['Espalda u hormigueos', 'sintoma_osteo'], ['Molestia por ruido', 'sintoma_ruido'], ['Problemas de sueño', 'sintoma_sueno']], 'sintomasCargo'),
                 porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo']], 'hallazgosCargo'));
             poner('vistaSintomas', tarjeta('Síntomas', '', n.sintomas.length ? barras(n.sintomas) : aviso('No hay respuestas suficientes, o nadie los reportó.'), '', 'sintomas'),
-                tarjeta('Antecedentes y hábitos', '', barras(n.condiciones), '', 'condiciones'));
+                tarjeta('Antecedentes y hábitos', '', barras(n.condiciones), '', 'condiciones'),
+                ...(n.familiares.length ? [tarjeta('Antecedentes familiares', '', barras(n.familiares), '', 'familiares')] : []),
+                ...n.habitos.map(h => tarjeta(h.nombre, `Respondió: ${pctTexto(h.cobertura)} de los evaluados`, barras(h.filas), '', h.id)));
             const prueba = p => {
                 const t = tarjeta(p.nombre, `Con resultado: ${pctTexto(p.cobertura)} de los evaluados`, p.filas.length ? barras(p.filas)
                     : p.vacio ? aviso(p.vacio) : aviso('No se publica: la cifra permitiría identificar a las personas.'), '', p.id);
@@ -334,7 +351,8 @@
             };
             poner('vistaPruebas', ...(n.pruebas.length ? n.pruebas.map(prueba) : [aviso('No hay pruebas con resultados suficientes.')]));
             poner('vistaPsicologicas', ...n.psicologicas.map(prueba));
-            poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos), '', 'diagnosticos'), tarjeta('Vigilancia por sistema', '', barras(n.sve), '', 'sve'));
+            poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos), '', 'diagnosticos'), tarjeta('Vigilancia por sistema', '', barras(n.sve), '', 'sve'),
+                ...(n.por_vigilar.length ? [tarjeta('Prevención por sistema', 'Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta.', barras(n.por_vigilar), '', 'porVigilar')] : []));
             poner('vistaAnalisis', ...n.analisis.map(x => elemento('p', x)), elemento('h4', 'Recomendaciones'),
                 ...n.recomendaciones.map(x => { const p = elemento('p'); p.append(elemento('strong', `${x.motivo}. `), x.texto); return p; }),
                 ...n.limitaciones.map(aviso));
