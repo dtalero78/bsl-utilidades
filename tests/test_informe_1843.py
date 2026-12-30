@@ -648,3 +648,76 @@ def test_congruencia_baja_en_todos_no_se_publica():
     ('Promover hábitos sanos y alimentación sana.', False), ('No reemplaza la valoración. Revisar los diagnósticos.', False)])
 def test_la_ia_no_niega_diagnosticos(texto, mal):
     assert S.niega_diagnosticos(texto) is mal
+
+
+# ---------------------------------------------------------------- secciones traídas del panel de empresas
+
+@pytest.mark.parametrize('texto,grupo', [
+    ('APTO PARA EL CARGO SIN RESTRICCIONES MÉDICO-LABORALES.', 'sin'), ('APTO', 'sin'), ('APTO CON RECOMENDACIONES', 'con'),
+    ('APTO PARA EL CARGO CON RESTRICCIONES MÉDICO-LABORALES TEMPORALES.', 'con'), ('NO APTO', 'incompatible'),
+    ('PRESENTA RESTRICCIONES MÉDICO-LABORALES ACTUALMENTE INCOMPATIBLES CON LAS EXIGENCIAS DEL CARGO EVALUADO.', 'incompatible'),
+    ('CONCEPTO PENDIENTE POR VALORACIÓN MÉDICA COMPLEMENTARIA.', 'aplazado'), ('NO PRESENTA DETERIORO FÍSICO POR ACTIVIDAD LABORAL', 'deterioro'), ('PRESENTA DETERIORO', 'otro'),
+    ('REINTEGRO SATISFACTORIO CON RECOMENDACIONES', 'con'), ('', None), (None, None)])
+def test_grupo_concepto(texto, grupo):
+    assert S.grupo_concepto(texto) == grupo
+
+
+@pytest.mark.parametrize('texto,tipo', [
+    ('PRE INGRESO', 'Ingreso'), ('INGRESO TRABAJO EN ALTURAS', 'Ingreso'), ('PERIÓDICO', 'Periódico'), ('PERIDODICO', 'Periódico'), ('RETIRO', 'Egreso'),
+    ('POST-INCAPACIDAD', 'Posincapacidad'), ('POST INCAPACIDAD', 'Posincapacidad'), ('POSINCAPACIDAD', 'Posincapacidad'),
+    ('SEGUMIENTO', 'Seguimiento y recomendaciones'), ('REUBICACION', 'Seguimiento y recomendaciones'), ('', 'Otros exámenes'), ('VIDEOCONSULTA', 'Otros exámenes')])
+def test_tipo_examen(texto, tipo):
+    assert S.tipo_examen(texto) == tipo
+
+
+def test_evaluaciones_y_asistencia():
+    hs = [historia(i, tipoExamen='PERIÓDICO', atendido='ATENDIDO' if i < 15 else 'PENDIENTE') for i in range(20)]
+    hs += [historia(100 + i, tipoExamen='PERIODICO', atendido='PENDIENTE', fechaAtencion='2026-06-01') for i in range(9)]  # aún no les toca
+    hs.append(historia(0, _id='otra', tipoExamen='PERIODICO', atendido='PENDIENTE'))  # la misma persona, reprogramada
+    hs += [historia(200 + i, tipoExamen='INGRESO') for i in range(5)] + [historia(300 + i, tipoExamen='POST-INCAPACIDAD') for i in range(2)]
+    filas = S.evaluaciones(hs, hoy='2026-06-01')
+    # Posincapacidad (2 personas) no se nombra: arrastra al grupo más pequeño
+    assert [f['nombre'] for f in filas] == ['Periódico', 'Otros exámenes'] and filas[0]['asistencia'] == 75
+    assert sum(f['porcentaje'] for f in filas) == pytest.approx(100)
+    assert S.evaluaciones([]) == []
+
+
+def _refieren(n, si, dx):
+    """n personas; las primeras `si` refieren molestia por ruido y las primeras `dx` tienen hipoacusia."""
+    hs = [historia(i, mdDx1='HIPOACUSIA H919' if i < dx else '') for i in range(n)]
+    return S.construir_informe(armar(hs, [form(i, ruido_jaqueca='SI' if i < si else 'NO') for i in range(n)]))['por_vigilar']
+
+
+def test_por_vigilar_no_deja_deducir_diagnosticos():
+    assert [(f['nombre'], f['porcentaje']) for f in _refieren(40, 20, 8)] == [('Auditivo', 30), ('Otros sistemas', None)]
+    # Igual a la tabla de síntomas: diría que ninguno de ellos tiene diagnóstico; o que lo tienen 1 o 2
+    assert _refieren(40, 20, 0) == _refieren(40, 20, 1) == _refieren(40, 20, 2) == []
+    assert _refieren(40, 20, 18) == _refieren(40, 20, 20) == []
+
+
+def test_el_no_de_relleno_de_wix_no_es_respuesta():
+    wix = dict(dolor_espalda='Sí', hormigueos='No', dolor_cabeza='No', problemas_sueno='No', presion_alta='No', fuma='No', hernias='No')
+    hs = [historia(i) for i in range(20)]
+    fs = [{'wix_id': f'o{i}', **wix} if i < 10 else form(i, presion_alta='SI' if i < 15 else 'NO') for i in range(20)]
+    r = S.construir_informe(armar(hs, fs))
+    assert next(f for f in r['condiciones'] if f['nombre'] == 'Presión arterial alta')['porcentaje'] == 50
+
+
+def test_habitos_y_familiares():
+    fs = [form(i, ejercicio='+ de 2 días semanales' if i < 10 else 'Ocasionalmente', consumo_licor='Nunca', familia_diabetes='SI' if i < 5 else 'NO',
+               familia_geneticas='SI', familia_infecciosas='SI', diagnostico_cancer='SI' if i < 6 else 'NO', embarazo='SI' if i < 6 else 'NO') for i in range(20)]
+    r = S.construir_informe(armar([historia(i) for i in range(20)], fs))
+    assert [h['id'] for h in r['habitos']] == ['ejercicio']  # todos respondieron «Nunca» al licor: no se publica
+    assert r['habitos'][0]['filas'] == [{'nombre': 'Ocasionalmente', 'porcentaje': 50}, {'nombre': 'Más de 2 días a la semana', 'porcentaje': 50}]
+    assert r['familiares'] == [{'nombre': 'Diabetes', 'porcentaje': 25}]
+    assert not re.search('embaraz|genétic|infeccios|cáncer', repr(r).lower())
+
+
+def test_secciones_nuevas_en_el_pdf(app, con_datos):
+    for i, h in enumerate(con_datos['historias']):
+        h.update(tipoExamen='PERIÓDICO', mdConceptoFinal='APTO CON RECOMENDACIONES' if i < 6 else 'APTO')
+    for i, f in enumerate(con_datos['formularios']):
+        f.update(ejercicio='Ocasionalmente' if i < 9 else '1 día semanal', familia_diabetes='SI' if i < 9 else 'NO')
+    texto = _texto_pdf(cliente(app).post('/api/generar-pdf-informe', json=PERIODO))
+    for t in ('Evaluaciones y conceptos médicos', 'Asistencia', 'Apto con recomendaciones o restricciones', 'Antecedentes familiares', 'Actividad física'):
+        assert t in texto, t

@@ -185,11 +185,11 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 
 {# Va dentro de la tarjeta de su gráfico #}
 {% macro reco(tipo) %}{% if recomendaciones_ia.get(tipo) %}<div class="reco"><h3>Recomendaciones</h3><p>{{ recomendaciones_ia[tipo] }}</p></div>{% endif %}{% endmacro %}
-{% macro prueba(p) %}<div class="tarjeta"><h2>{{ p.nombre }}</h2>
-        <p class="nota">Con resultado: {{ pct(p.cobertura) }} de los evaluados</p>
+{% macro prueba(p, quienes='Con resultado') %}<div class="tarjeta"><h2>{{ p.nombre }}</h2>
+        <p class="nota">{{ quienes }}: {{ pct(p.cobertura) }} de los evaluados</p>
         {% if p.filas %}{{ barras(p.filas) }}{% elif p.vacio %}<p class="aviso">{{ p.vacio }}</p>{% else %}<p class="aviso">El resultado no se publica porque permitiría identificar a las personas.</p>{% endif %}
         {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}{{ reco(p.id) }}</div>{% endmacro %}
-{% macro pruebas(lista) %}{% for par in lista|batch(2) %}<div class="fila">{% for p in par %}{{ prueba(p) }}{% endfor %}{% if par|length == 1 %}<div class="hueco"></div>{% endif %}</div>{% endfor %}{% endmacro %}
+{% macro pruebas(lista, quienes='Con resultado') %}{% for par in lista|batch(2) %}<div class="fila">{% for p in par %}{{ prueba(p, quienes) }}{% endfor %}{% if par|length == 1 %}<div class="hueco"></div>{% endif %}</div>{% endfor %}{% endmacro %}
 {% macro seccion(letra, titulo) %}<h1 class="seccion" id="s-{{ letra }}"><b>{{ letra }}</b>{{ titulo }}</h1>{% endmacro %}
 
 {% macro calor(columnas, valor) %}
@@ -242,6 +242,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     <div class="indice">
         <h2 style="margin-bottom: 2mm">Contenido, según el artículo 20 de la Resolución 1843 de 2025</h2>
         <a href="#marco-legal"><b>·</b><span>Marco legal</span></a>
+        {% if informe.detalle %}<a href="#evaluaciones"><b>·</b><span>Evaluaciones y conceptos médicos</span></a>{% endif %}
         {% for item in info_teorica.contenidoInforme %}{% set letra = 'abcdefgh'[loop.index0] %}
         <a href="#s-{{ letra if informe.detalle or letra == 'a' else 'b' }}"><b>{{ letra }}</b><span>{{ item }}</span></a>{% endfor %}
     </div>
@@ -267,6 +268,17 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% for g in info_teorica.marcoLegal %}<h2 class="grupo" style="margin-bottom: 2mm">{{ g.grupo }}</h2>
     {% for norma, trata in g.normas %}<div class="norma"><strong>{{ norma }}</strong><span>{{ trata }}</span></div>{% endfor %}{% endfor %}
 </div>
+
+<!-- EVALUACIONES Y CONCEPTOS -->
+{% if informe.detalle %}<div class="parte" style="margin-top: 11mm">
+    <h1 class="seccion" id="evaluaciones">Evaluaciones y conceptos médicos</h1>
+    <div class="fila">
+        {% if informe.evaluaciones %}<div class="tarjeta"><h2>Exámenes realizados</h2><p class="nota">Asistencia: a cuántos de los citados se les hizo</p>
+            <table class="calor"><thead><tr><th style="width: 44%">Tipo</th><th>Parte de los exámenes</th><th>Asistencia</th></tr></thead>
+            <tbody>{% for f in informe.evaluaciones %}<tr><td>{{ f.nombre }}</td><td>{{ pct(f.porcentaje) }}</td><td>{{ pct(f.asistencia) }}</td></tr>{% endfor %}</tbody></table>{{ reco('evaluaciones') }}</div>{% endif %}
+        <div class="tarjeta"><h2>Conceptos médicos</h2><p class="nota">El de la evaluación más reciente de cada trabajador</p>{{ barras(informe.conceptos) }}{{ reco('conceptos') }}</div>
+    </div>
+</div>{% endif %}
 
 <!-- a) -->
 <div class="parte" style="margin-top: 11mm">
@@ -336,6 +348,8 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% if informe.sintomas %}<div class="tarjeta"><h2>Síntomas</h2>{{ barras(informe.sintomas, 'dos') }}{{ reco('sintomas') }}</div>
     {% else %}<p class="aviso">No hay respuestas suficientes sobre síntomas, o ningún trabajador los reportó.</p>{% endif %}
     {% if informe.condiciones %}<div class="tarjeta"><h2>Antecedentes de salud y hábitos</h2>{{ barras(informe.condiciones, 'dos') }}{{ reco('condiciones') }}</div>{% endif %}
+    {% if informe.familiares %}<div class="tarjeta"><h2>Antecedentes familiares</h2>{{ barras(informe.familiares, 'dos') }}{{ reco('familiares') }}</div>{% endif %}
+    {{ pruebas(informe.habitos, 'Respondió') }}
 </div>
 
 <!-- e) -->
@@ -356,6 +370,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
         {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}{{ reco('sve') }}</div>{% endif %}
     </div>{% else %}<p class="aviso">No hay diagnósticos para presentar en este período.</p>{% endif %}
     </div>
+    {% if informe.por_vigilar %}<div class="tarjeta"><h2>Prevención por sistema</h2><p class="nota">Refieren síntomas, antecedentes o hábitos del sistema y no están contados en «Vigilancia por sistema». De quienes respondieron la encuesta.</p>{{ barras(informe.por_vigilar, 'dos') }}{{ reco('porVigilar') }}</div>{% endif %}
 </div>
 
 <!-- g) y h) -->
