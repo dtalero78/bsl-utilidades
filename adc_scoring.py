@@ -57,7 +57,7 @@ CONGRUENCIA_ITEMS = {
     "autocuidado_valoracion": [("coav21", "DA"), ("coav24", "DA"), ("coav25", "DA")],
     "autocuidado_conducta": [("coac26", "DA"), ("coac27", "DE"), ("coac29", "DA")],
     "ocupacional_valoracion": [("coov32", "DA"), ("coov34", "DA"), ("coov35", "DE")],
-    "ocupacional_conducta": [("cooc37", "DA"), ("cooc39", "DE"), ("cooc40", "DA")],
+    "ocupacional_conducta": [("cooc39", "DE"), ("cooc40", "DA")],
 }
 
 # ============================================================
@@ -368,43 +368,43 @@ INTERP_CONGRUENCIA = {
 # ============================================================
 
 CONGRUENCIA_MATRIX = [
-    {"minVal": 0, "maxVal": 3, "minCon": 0, "maxCon": 3, "result": "MUY ALTO"},
+    {"minVal": 0, "maxVal": 3, "minCon": -999, "maxCon": 4, "result": "MUY ALTO"},
     {"minVal": 0, "maxVal": 3, "minCon": 5, "maxCon": 7, "result": "ALTO"},
     {"minVal": 0, "maxVal": 3, "minCon": 8, "maxCon": 10, "result": "MEDIO ALTO"},
     {"minVal": 0, "maxVal": 3, "minCon": 11, "maxCon": 13, "result": "MEDIO BAJO"},
     {"minVal": 0, "maxVal": 3, "minCon": 14, "maxCon": 16, "result": "BAJO"},
     {"minVal": 0, "maxVal": 3, "minCon": 17, "maxCon": 999, "result": "MUY BAJO"},
-    {"minVal": -999, "maxVal": 4, "minCon": 0, "maxCon": 3, "result": "MUY ALTO"},
+    {"minVal": -999, "maxVal": 4, "minCon": -999, "maxCon": 4, "result": "MUY ALTO"},
     {"minVal": -999, "maxVal": 4, "minCon": 5, "maxCon": 7, "result": "ALTO"},
     {"minVal": -999, "maxVal": 4, "minCon": 8, "maxCon": 10, "result": "MEDIO ALTO"},
     {"minVal": -999, "maxVal": 4, "minCon": 11, "maxCon": 13, "result": "MEDIO BAJO"},
     {"minVal": -999, "maxVal": 4, "minCon": 14, "maxCon": 16, "result": "BAJO"},
     {"minVal": -999, "maxVal": 4, "minCon": 17, "maxCon": 999, "result": "MUY BAJO"},
-    {"minVal": 5, "maxVal": 7, "minCon": 0, "maxCon": 3, "result": "ALTO"},
+    {"minVal": 5, "maxVal": 7, "minCon": -999, "maxCon": 4, "result": "ALTO"},
     {"minVal": 5, "maxVal": 7, "minCon": 5, "maxCon": 7, "result": "MUY ALTO"},
     {"minVal": 5, "maxVal": 7, "minCon": 8, "maxCon": 10, "result": "ALTO"},
     {"minVal": 5, "maxVal": 7, "minCon": 11, "maxCon": 13, "result": "MEDIO ALTO"},
     {"minVal": 5, "maxVal": 7, "minCon": 14, "maxCon": 16, "result": "MEDIO BAJO"},
     {"minVal": 5, "maxVal": 7, "minCon": 17, "maxCon": 999, "result": "BAJO"},
-    {"minVal": 8, "maxVal": 10, "minCon": 0, "maxCon": 3, "result": "MEDIO ALTO"},
+    {"minVal": 8, "maxVal": 10, "minCon": -999, "maxCon": 4, "result": "MEDIO ALTO"},
     {"minVal": 8, "maxVal": 10, "minCon": 5, "maxCon": 7, "result": "ALTO"},
     {"minVal": 8, "maxVal": 10, "minCon": 8, "maxCon": 10, "result": "MUY ALTO"},
     {"minVal": 8, "maxVal": 10, "minCon": 11, "maxCon": 13, "result": "ALTO"},
     {"minVal": 8, "maxVal": 10, "minCon": 14, "maxCon": 16, "result": "MEDIO ALTO"},
     {"minVal": 8, "maxVal": 10, "minCon": 17, "maxCon": 999, "result": "MEDIO BAJO"},
-    {"minVal": 11, "maxVal": 13, "minCon": 0, "maxCon": 3, "result": "MEDIO BAJO"},
+    {"minVal": 11, "maxVal": 13, "minCon": -999, "maxCon": 4, "result": "MEDIO BAJO"},
     {"minVal": 11, "maxVal": 13, "minCon": 5, "maxCon": 7, "result": "MEDIO ALTO"},
     {"minVal": 11, "maxVal": 13, "minCon": 8, "maxCon": 10, "result": "ALTO"},
     {"minVal": 11, "maxVal": 13, "minCon": 11, "maxCon": 13, "result": "MUY ALTO"},
     {"minVal": 11, "maxVal": 13, "minCon": 14, "maxCon": 16, "result": "ALTO"},
     {"minVal": 11, "maxVal": 13, "minCon": 17, "maxCon": 999, "result": "MEDIO ALTO"},
-    {"minVal": 14, "maxVal": 16, "minCon": 0, "maxCon": 3, "result": "BAJO"},
+    {"minVal": 14, "maxVal": 16, "minCon": -999, "maxCon": 4, "result": "BAJO"},
     {"minVal": 14, "maxVal": 16, "minCon": 5, "maxCon": 7, "result": "MEDIO BAJO"},
     {"minVal": 14, "maxVal": 16, "minCon": 8, "maxCon": 10, "result": "MEDIO ALTO"},
     {"minVal": 14, "maxVal": 16, "minCon": 11, "maxCon": 13, "result": "ALTO"},
     {"minVal": 14, "maxVal": 16, "minCon": 14, "maxCon": 16, "result": "MUY ALTO"},
     {"minVal": 14, "maxVal": 16, "minCon": 17, "maxCon": 999, "result": "ALTO"},
-    {"minVal": 17, "maxVal": 999, "minCon": 0, "maxCon": 3, "result": "MUY BAJO"},
+    {"minVal": 17, "maxVal": 999, "minCon": -999, "maxCon": 4, "result": "MUY BAJO"},
     {"minVal": 17, "maxVal": 999, "minCon": 5, "maxCon": 7, "result": "BAJO"},
     {"minVal": 17, "maxVal": 999, "minCon": 8, "maxCon": 10, "result": "MEDIO BAJO"},
     {"minVal": 17, "maxVal": 999, "minCon": 11, "maxCon": 13, "result": "MEDIO ALTO"},
@@ -450,6 +450,12 @@ def calcular_subdimension(registro, items):
         respuesta = registro.get(col)
         total += puntuar_respuesta(respuesta, direccion)
     return total
+
+
+def suma_congruencia(registro, items):
+    """Los baremos de congruencia son para 3 items (0-9). Conducta ocupacional solo pregunta 2: su suma se lleva a esa
+    escala, redondeando el medio hacia arriba como Math.round de la plataforma (el round de Python no lo hace)."""
+    return (calcular_subdimension(registro, items) * 6 + len(items)) // (2 * len(items))
 
 
 def calcular_congruencia_nivel(estandarizado_val, estandarizado_con):
@@ -546,13 +552,16 @@ def calcular_perfil_adc(datos_respuestas):
 
     congruencia_areas = {}
     for nombre_area, key_val, key_con in areas_config:
-        raw_val = calcular_subdimension(datos_respuestas, CONGRUENCIA_ITEMS[key_val])
-        raw_con = calcular_subdimension(datos_respuestas, CONGRUENCIA_ITEMS[key_con])
+        raw_val = suma_congruencia(datos_respuestas, CONGRUENCIA_ITEMS[key_val])
+        raw_con = suma_congruencia(datos_respuestas, CONGRUENCIA_ITEMS[key_con])
 
         est_val = aplicar_baremo(raw_val, BAREMOS_CONGRUENCIA[key_val])
         est_con = aplicar_baremo(raw_con, BAREMOS_CONGRUENCIA[key_con])
 
-        nivel_congruencia = calcular_congruencia_nivel(est_val, est_con)
+        # Con un item sin contestar el area no se califica: contarlo como 0 daba "MUY ALTO" a quien no respondio nada
+        contestada = all((datos_respuestas.get(col) or "").strip() in SCORE_DA
+                         for col, _ in CONGRUENCIA_ITEMS[key_val] + CONGRUENCIA_ITEMS[key_con])
+        nivel_congruencia = calcular_congruencia_nivel(est_val, est_con) if contestada else "SIN CALIFICAR"
 
         congruencia_areas[nombre_area] = {
             "valoracion": {
@@ -569,6 +578,9 @@ def calcular_perfil_adc(datos_respuestas):
             },
             "congruencia": nivel_congruencia,
         }
+        if not contestada:
+            for lado in ("valoracion", "conducta"):
+                congruencia_areas[nombre_area][lado] = {"raw": "—", "estandarizado": "—", "nivel": "SIN CALIFICAR", "interpretacion": ""}
 
     resultado["congruencia"] = {"areas": congruencia_areas}
 

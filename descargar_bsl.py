@@ -2261,6 +2261,9 @@ def generar_interpretacion_adc_openai(perfil_adc):
 
         resumen += "CONGRUENCIA:\n"
         for nombre, datos in con["areas"].items():
+            if datos['congruencia'] == 'SIN CALIFICAR':
+                resumen += f"  - {nombre}: sin calificar, no contestó todas las preguntas; no la interpretes\n"
+                continue
             resumen += f"  - {nombre}: valoración={datos['valoracion']['nivel']}, conducta={datos['conducta']['nivel']}, congruencia={datos['congruencia']}\n"
 
         prompt = f"""{resumen}
@@ -2385,7 +2388,6 @@ def obtener_adc_postgres(orden_id):
             return None
 
         datos_respuestas = dict(zip(columns, row))
-        datos_respuestas['cooc37'] = None  # Columna ausente en PostgreSQL
 
         perfil = calcular_perfil_adc(datos_respuestas)
         print(f"✅ [PostgreSQL] Datos ADC calculados exitosamente para orden_id: {orden_id}")
