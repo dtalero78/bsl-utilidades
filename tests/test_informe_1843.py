@@ -694,17 +694,12 @@ def test_por_vigilar_no_depende_de_los_diagnosticos():
 
 
 def test_por_vigilar_no_delata_una_pregunta_reservada():
-    # 10 fuman y otra persona tiene enfermedad pulmonar: el total no puede ser 11
-    fs = [form(i, fuma='SI' if i < 10 else 'NO', enfermedad_pulmonar='SI' if i == 10 else 'NO') for i in range(40)]
-    r = S.construir_informe(armar([historia(i) for i in range(40)], fs))
-    assert next(f for f in r['por_vigilar'] if f['id'] == 'respiratorio')['porcentaje'] == 25
-
-
-def test_por_vigilar_no_publica_una_cifra_muy_por_debajo_de_la_real():
-    # 39 de 40 con dolor de espalda (reservado) y 5 con hormigueos: 12,5 % sería falso
-    fs = [form(i, dolor_espalda='SI' if i < 39 else 'NO', hormigueos='SI' if i < 5 else 'NO', fuma='SI' if i < 10 else 'NO') for i in range(40)]
-    r = S.construir_informe(armar([historia(i) for i in range(40)], fs))['por_vigilar']
-    assert [(f['nombre'], f['porcentaje']) for f in r] == [('Respiratorio', 25), ('Otros sistemas', None)]
+    # Con 0, 2, 39 o 40 casos de dolor de espalda sale lo mismo: ni la suma ni la ausencia dicen cuál fue
+    def vigilar(espalda):
+        fs = [form(i, dolor_espalda='SI' if i < espalda else 'NO', hormigueos='SI' if i < 5 else 'NO', fuma='SI' if i < 10 else 'NO',
+                   enfermedad_pulmonar='SI' if i < 4 else 'NO') for i in range(40)]
+        return [(f['nombre'], f['porcentaje']) for f in S.construir_informe(armar([historia(i) for i in range(40)], fs))['por_vigilar']]
+    assert vigilar(0) == vigilar(2) == vigilar(39) == vigilar(40) == [('Respiratorio', 25), ('Otros sistemas', None)]
 
 
 @pytest.mark.parametrize('dx', ['TRASTORNO DE LA DIGESTACION', 'TUMOR BENIGNO LIPOMATOSO D179', 'HIPOACUSIA H903'])
