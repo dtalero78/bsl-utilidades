@@ -17,5 +17,5 @@ twilio
 boto3
 psycopg2-binary
 openai
-weasyprint
+weasyprint==68.1
 matplotlib

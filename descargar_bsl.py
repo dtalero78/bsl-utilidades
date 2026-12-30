@@ -620,6 +620,9 @@ app = Flask(__name__, static_folder="static", template_folder="templates")
 
 # Configurar secret key para sesiones
 app.secret_key = os.getenv('FLASK_SECRET_KEY', os.urandom(24).hex())
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# En local, por http, poner SESION_SIN_HTTPS=1 para poder entrar
+app.config['SESSION_COOKIE_SECURE'] = os.getenv('SESION_SIN_HTTPS') != '1'
 
 # ============================================================================
 # REGISTRAR BLUEPRINT DEL CHAT WHATSAPP
@@ -630,6 +633,12 @@ import whatsapp_meta_315
 
 # Registrar el Blueprint del chat
 app.register_blueprint(chat_bp)
+
+# Informe de condiciones de salud: solo el personal de BSL
+import informe_acceso
+import informe_datos
+import informe_salud
+app.register_blueprint(informe_acceso.acceso_bp)
 logger.info("✅ Blueprint de chat WhatsApp registrado en /twilio-chat")
 
 # Inicializar SocketIO para WebSockets con configuración de keep-alive
@@ -672,9 +681,6 @@ CORS(app, resources={
     r"/preview-certificado-alegra/*": {"origins": "*", "methods": ["GET", "OPTIONS"]},  # Preview Alegra con FORMULARIO
     r"/images/*": {"origins": "*", "methods": ["GET", "OPTIONS"]},  # Servir imágenes públicamente
     r"/temp-html/*": {"origins": "*", "methods": ["GET", "OPTIONS"]},  # Servir archivos HTML temporales para Puppeteer
-    r"/api/formularios": {"origins": "*", "methods": ["GET", "OPTIONS"]},  # API para obtener formularios
-    r"/api/actualizar-formulario": {"origins": "*", "methods": ["POST", "OPTIONS"]},  # API para actualizar formularios
-    r"/ver-formularios.html": {"origins": "*", "methods": ["GET", "OPTIONS"]}  # Página para ver y editar formularios
 })
 
 # Configuración de carpetas por empresa
@@ -4899,6 +4905,7 @@ def test_certificado_postgres(wix_id):
 
 
 @app.route("/explore-postgres", methods=["GET"])
+@informe_acceso.requiere_admin
 def explore_postgres():
     """Endpoint para explorar la estructura de PostgreSQL"""
     try:
@@ -8453,7 +8460,9 @@ const puppeteer = require('{project_dir}/node_modules/puppeteer');
 # ENDPOINTS PARA VER Y EDITAR FORMULARIOS
 # ============================================================================
 
-@app.route('/api/formularios', methods=['GET', 'OPTIONS'])
+# Encuestas de salud con nombre y documento de todas las empresas: solo administradores
+@app.route('/api/formularios', methods=['GET'])
+@informe_acceso.requiere_admin
 def get_formularios():
     """
     Obtiene todos los formularios de la base de datos PostgreSQL
@@ -8488,7 +8497,7 @@ def get_formularios():
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         # Query base
-        query = "SELECT * FROM formularios ORDER BY fecha_registro DESC"
+        query = "SELECT * FROM formularios WHERE tenant_id = 'bsl' ORDER BY fecha_registro DESC"
 
         # Ejecutar query
         cur.execute(query)
@@ -8522,7 +8531,8 @@ def get_formularios():
         }), 500
 
 
-@app.route('/api/actualizar-formulario', methods=['POST', 'OPTIONS'])
+@app.route('/api/actualizar-formulario', methods=['POST'])
+@informe_acceso.requiere_admin
 def actualizar_formulario():
     """
     Actualiza un formulario en PostgreSQL y sincroniza con Wix
@@ -8608,11 +8618,14 @@ def actualizar_formulario():
         update_query = f"""
             UPDATE formularios
             SET {', '.join(updates)}
-            WHERE id = %s
+            WHERE id = %s AND tenant_id = 'bsl'
         """
 
         print(f"🔄 Actualizando formulario {formulario_id} en PostgreSQL...")
         cur.execute(update_query, values)
+        if cur.rowcount == 0:
+            conn.close()
+            return jsonify({"success": False, "error": "No se encontró ese formulario."}), 404
         conn.commit()
 
         cur.close()
@@ -8708,6 +8721,7 @@ def actualizar_formulario():
 
 
 @app.route('/ver-formularios.html', methods=['GET'])
+@informe_acceso.requiere_admin
 def ver_formularios_page():
     """
     Sirve la página HTML para ver y editar formularios
@@ -10018,544 +10032,78 @@ def api_generar_certificado_pdf_v2_drive(wix_id):
 # ENDPOINT PARA INFORME DE CONDICIONES DE SALUD
 # ============================================================================
 
-# Condiciones para SVE (Sistema de Vigilancia Epidemiológica)
-SVE_VISUAL_CONDITIONS = [
-    'ASTIGMATISMO H522',
-    "ALTERACION VISUAL  NO ESPECIFICADA H539",
-    'ALTERACIONES VISUALES SUBJETIVAS H531',
-    'CONJUNTIVITIS  NO ESPECIFICADA H109',
-    'DISMINUCION DE LA AGUDEZA VISUAL SIN ESPECIFICACION H547',
-    'DISMINUCION INDETERMINADA DE LA AGUDEZA VISUAL EN AMBOS OJOS (AMETROPÍA) H543',
-    'MIOPIA H521',
-    'PRESBICIA H524',
-    'VISION SUBNORMAL DE AMBOS OJOS H542',
-    'DEFECTOS DEL CAMPO VISUAL H534'
-]
+# Condiciones de salud: reglas en informe_salud.py, consultas en informe_datos.py, acceso en informe_acceso.py
 
-SVE_AUDITORY_CONDITIONS = [
-    'EFECTOS DEL RUIDO SOBRE EL OIDO INTERNO H833',
-    'PRESBIACUSIA H911',
-    'HIPOACUSIA  NO ESPECIFICADA H919',
-    'OTITIS MEDIA  NO ESPECIFICADA H669',
-    'OTRAS ENFERMEDADES DE LAS CUERDAS VOCALES J383',
-    'OTROS TRASTORNOS DE LA VISION BINOCULAR H533'
-]
-
-SVE_WEIGHT_CONDITIONS = [
-    'AUMENTO ANORMAL DE PESO',
-    'OBESIDAD ALIMENTARIA, E66.0',
-    'OBESIDAD CONSTITUCIONAL, E66.8',
-    'HIPOTIROIDISMO  NO ESPECIFICADO E039'
-]
-
-
-@app.route('/api/informe-condiciones-salud', methods=['GET', 'OPTIONS'])
-def informe_condiciones_salud():
-    """
-    Genera un informe de condiciones de salud obteniendo datos de Wix.
-    Parámetros: codEmpresa, fechaInicio, fechaFin
-    """
-    if request.method == 'OPTIONS':
-        response = make_response()
-        response.headers['Access-Control-Allow-Origin'] = '*'
-        response.headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
-        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
-        return response
-
+def _parametros_informe(origen):
+    """(codEmpresa, inicio, fin) validados, o None."""
+    cod = str(origen.get('codEmpresa') or '').strip()
     try:
-        cod_empresa = request.args.get('codEmpresa')
-        fecha_inicio = request.args.get('fechaInicio')
-        fecha_fin = request.args.get('fechaFin')
-
-        if not cod_empresa or not fecha_inicio or not fecha_fin:
-            return jsonify({
-                'success': False,
-                'error': 'Parámetros requeridos: codEmpresa, fechaInicio, fechaFin'
-            }), 400
-
-        logger.info(f"📊 Generando informe para empresa: {cod_empresa}, período: {fecha_inicio} - {fecha_fin}")
-
-        # Paso 1: Obtener datos de HistoriaClinica desde PostgreSQL
-        historia_clinica_items = obtener_historia_clinica_postgres(cod_empresa, fecha_inicio, fecha_fin)
-        total_atenciones = len(historia_clinica_items)
-
-        logger.info(f"✅ Total atenciones encontradas: {total_atenciones}")
-
-        if total_atenciones == 0:
-            return jsonify({
-                'success': True,
-                'totalAtenciones': 0,
-                'totalFormularios': 0,
-                'message': 'No se encontraron registros para los criterios dados',
-                'codEmpresa': cod_empresa,
-                'fechaInicio': fecha_inicio,
-                'fechaFin': fecha_fin
-            })
-
-        # Paso 2: Obtener datos de la empresa desde PostgreSQL
-        empresa_nombre = cod_empresa  # Fallback
-        empresa_nit = ''
-
-        try:
-            import psycopg2
-            from psycopg2.extras import RealDictCursor
-
-            postgres_password = os.getenv("POSTGRES_PASSWORD")
-            logger.info(f"🔍 Intentando obtener empresa desde PostgreSQL para cod_empresa={cod_empresa}")
-            logger.info(f"🔑 POSTGRES_PASSWORD configurada: {bool(postgres_password)}")
-            if postgres_password:
-                logger.info(f"🔌 Conectando a PostgreSQL...")
-                conn_empresa = psycopg2.connect(
-                    host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
-                    port=int(os.getenv("POSTGRES_PORT", "25060")),
-                    user=os.getenv("POSTGRES_USER", "doadmin"),
-                    password=postgres_password,
-                    database=os.getenv("POSTGRES_DB", "defaultdb"),
-                    sslmode='require'
-                )
-                cursor_pg = conn_empresa.cursor(cursor_factory=RealDictCursor)
-                logger.info(f"📊 Ejecutando query: SELECT empresa, nit FROM empresas WHERE cod_empresa = '{cod_empresa}'")
-                cursor_pg.execute(
-                    "SELECT empresa, nit FROM empresas WHERE cod_empresa = %s",
-                    (cod_empresa,)
-                )
-                empresa_row = cursor_pg.fetchone()
-                logger.info(f"📦 Resultado de query: {empresa_row}")
-                cursor_pg.close()
-                conn_empresa.close()
-
-                if empresa_row:
-                    empresa_nombre = empresa_row.get('empresa') or cod_empresa
-                    empresa_nit = empresa_row.get('nit') or ''
-                    logger.info(f"✅ Empresa encontrada en PostgreSQL: {empresa_nombre} (NIT: {empresa_nit})")
-                else:
-                    logger.warning(f"⚠️ No se encontró empresa con código {cod_empresa} en PostgreSQL, usando código como nombre")
-            else:
-                logger.warning(f"⚠️ POSTGRES_PASSWORD no configurada, usando codEmpresa como nombre")
-        except Exception as e:
-            logger.error(f"❌ Error al obtener datos de empresa desde PostgreSQL: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-
-        # Mantener estructura compatible con código anterior
-        empresa_info = {
-            'empresa': empresa_nombre,
-            'nit': empresa_nit,
-            'codEmpresa': cod_empresa
-        }
-
-        logger.info(f"📋 empresa_info creado: {empresa_info}")
-
-        # Paso 3: Obtener datos de FORMULARIO desde PostgreSQL
-        # Estrategia 1: Por empresa y rango de fechas (más confiable)
-        formulario_items = obtener_formularios_por_empresa_postgres(cod_empresa, fecha_inicio, fecha_fin)
-        total_formularios = len(formulario_items)
-
-        # Estrategia 2 (fallback): Si no hay formularios, intentar por wix_id
-        if total_formularios == 0:
-            logger.info("⚠️ No se encontraron formularios por empresa, intentando por wix_id")
-            historia_ids = [item.get('_id') for item in historia_clinica_items if item.get('_id')]
-            formulario_items = obtener_formularios_por_ids_postgres(historia_ids)
-            total_formularios = len(formulario_items)
-
-        logger.info(f"✅ Total formularios encontrados: {total_formularios}")
-
-        # Paso 4: Generar estadísticas
-        estadisticas = {
-            'genero': contar_genero(formulario_items),
-            'edad': contar_edad(formulario_items),
-            'estadoCivil': contar_estado_civil(formulario_items),
-            'nivelEducativo': contar_nivel_educativo(formulario_items),
-            'hijos': contar_hijos(formulario_items),
-            'ciudadResidencia': contar_ciudad_residencia(formulario_items),
-            'profesionUOficio': contar_profesion(formulario_items),
-            'encuestaSalud': contar_encuesta_salud(formulario_items),
-            'diagnosticos': contar_diagnosticos(historia_clinica_items),
-            'sve': generar_sve(historia_clinica_items)
-        }
-
-        # Agregar información teórica del informe
-        informacion_teorica = {
-            'marcoGeneral': {
-                'titulo': 'Marco General',
-                'descripcion': 'La calidad institucional en BIENESTAR Y SALUD LABORAL SAS se enmarca en la atención pertinente, oportuna, segura y eficaz emitida al usuario remitido por el cliente empresarial. Los exámenes de preingreso y periódicos son una herramienta indispensable para la implementación de los Sistemas de Vigilancia Epidemiológica.'
-            },
-            'objetivos': [
-                {
-                    'numero': '01',
-                    'titulo': 'Conocer las características demográficas de la población trabajadora',
-                    'icono': 'demographics'
-                },
-                {
-                    'numero': '02',
-                    'titulo': 'Evaluar las condiciones de salud de la población trabajadora de la empresa',
-                    'icono': 'health'
-                },
-                {
-                    'numero': '03',
-                    'titulo': 'Detectar de forma oportuna, alteraciones de salud en los trabajadores',
-                    'icono': 'detection'
-                },
-                {
-                    'numero': '04',
-                    'titulo': 'Determinar los hábitos más frecuentes que puedan favorecer enfermedades en la población evaluada',
-                    'icono': 'habits'
-                },
-                {
-                    'numero': '05',
-                    'titulo': 'Identificar la prevalencia de enfermedad relacionada con el trabajo',
-                    'icono': 'prevalence'
-                }
-            ],
-            'metodologia': {
-                'titulo': 'Metodología para evaluar',
-                'descripcion': 'De acuerdo a su sistema de vigilancia epidemiológica de conservación de la salud de sus trabajadores realizará los exámenes médicos ocupacionales correspondientes al año mencionado, con el fin de dar cumplimiento a la legislación vigente e investigar y monitorear las condiciones de salud de sus trabajadores.',
-                'pruebas': [
-                    {
-                        'nombre': 'Evaluación médica',
-                        'descripcion': 'Se realizan con el fin de determinar en forma preventiva, posibles alteraciones temporales, permanentes o agravadas del estado de salud del trabajador que en contacto con su puesto de trabajo alterarían el perfil biológico de cada persona'
-                    },
-                    {
-                        'nombre': 'Prueba Osteomuscular',
-                        'descripcion': 'Se tiene como herramienta fundamental de trabajo, la realización del examen postural y osteomuscular bien sea de ingreso, periódico o de retiro'
-                    },
-                    {
-                        'nombre': 'Optometría',
-                        'descripcion': 'Es un examen de alta sensibilidad que evalúa la capacidad visual tanto en el joven como en el adulto, y permite identificar si la visión es normal o si presenta alguna patología que deba ser diagnosticada'
-                    },
-                    {
-                        'nombre': 'Audiometría tamiz',
-                        'descripcion': 'Es una prueba subjetiva utilizada para saber si la audición de un sujeto es normal o anormal, a través de ella se puede establecer el umbral mínimo de audición.'
-                    }
-                ]
-            },
-            'contenidoInforme': [
-                'Información sociodemográfica de la población trabajadora (sexo, grupos etarios, composición familiar, estrato socioeconómico)',
-                'Información de antecedentes de exposición laboral a diferentes factores de riesgos ocupacionales',
-                'Información de exposición laboral actual, según la manifestación de los trabajadores y los resultados objetivos analizados durante la evaluación médica',
-                'Sintomatología reportada por los trabajadores',
-                'Resultados generales de las pruebas clínicas o paraclínicas complementarias a los exámenes físicos realizados',
-                'Diagnósticos encontrados en la población trabajadora',
-                'Análisis y conclusiones de la evaluación',
-                'Recomendaciones'
-            ],
-            'conceptosMedicos': [
-                {
-                    'concepto': 'Elegible para el cargo sin recomendaciones laborales',
-                    'descripcion': 'En BSL usamos este concepto para describir a una persona que cumple con los requisitos necesarios para ocupar un puesto de trabajo sin necesidad de recomendaciones adicionales relacionadas con su capacidad física o mental.',
-                    'color': 'green'
-                },
-                {
-                    'concepto': 'Elegible para el cargo con recomendaciones laborales',
-                    'descripcion': 'Se refiere a una persona que cumple con los requisitos mínimos para ocupar un puesto de trabajo, pero con ciertas recomendaciones o consideraciones específicas en relación con su capacidad física o mental.',
-                    'color': 'yellow'
-                },
-                {
-                    'concepto': 'No elegible para el cargo por fuera del profesiograma',
-                    'descripcion': 'Se refiere a una situación en la que una persona no cumple con los requisitos establecidos en el profesiograma para ocupar un determinado puesto de trabajo.',
-                    'color': 'red'
-                },
-                {
-                    'concepto': 'Pendiente',
-                    'descripcion': 'Se refiere a una situación en la que una persona no ha sido evaluada o se requiere más información antes de determinar su elegibilidad para ocupar un cargo específico.',
-                    'color': 'orange'
-                }
-            ],
-            'sugerenciasGenerales': [
-                'Proporcionar equipos de protección personal adecuados para todos los trabajadores',
-                'Establecer un programa de ejercicios de estiramiento y fortalecimiento para los trabajadores',
-                'Establecer un programa de vigilancia auditiva para los trabajadores expuestos a ruido',
-                'Establecer un programa de prevención de estrés laboral para los trabajadores',
-                'Establecer un programa de educación para los trabajadores sobre cómo prevenir lesiones musculoesqueléticas',
-                'Establecer un programa de evaluación de riesgos para identificar y evaluar los riesgos para la salud y la seguridad en el lugar de trabajo',
-                'Establecer un programa de capacitación para los trabajadores sobre cómo prevenir lesiones y enfermedades relacionadas con el trabajo',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a sustancias químicas peligrosas',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a la radiación',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a la exposición a temperaturas extremas'
-            ]
-        }
-
-        response_data = {
-            'success': True,
-            'totalAtenciones': total_atenciones,
-            'totalFormularios': total_formularios,
-            'empresaInfo': empresa_info,
-            'codEmpresa': cod_empresa,
-            'fechaInicio': fecha_inicio,
-            'fechaFin': fecha_fin,
-            'estadisticas': estadisticas,
-            'informacionTeorica': informacion_teorica,
-            'historiaClinicaItems': historia_clinica_items,
-            'formularioItems': formulario_items
-        }
-
-        response = jsonify(response_data)
-        response.headers['Access-Control-Allow-Origin'] = '*'
-        return response
-
-    except Exception as e:
-        logger.error(f"❌ Error generando informe: {str(e)}")
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
-
-def obtener_historia_clinica_postgres(cod_empresa, fecha_inicio, fecha_fin):
-    """Obtiene registros de HistoriaClinica desde PostgreSQL"""
-    try:
-        import psycopg2
-        from psycopg2.extras import RealDictCursor
-
-        postgres_password = os.getenv("POSTGRES_PASSWORD")
-        if not postgres_password:
-            logger.warning("⚠️ POSTGRES_PASSWORD no configurada")
-            return []
-
-        # Conectar a PostgreSQL
-        logger.info(f"🔌 [PostgreSQL] Conectando para obtener HistoriaClinica")
-        conn = psycopg2.connect(
-            host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
-            port=int(os.getenv("POSTGRES_PORT", "25060")),
-            user=os.getenv("POSTGRES_USER", "doadmin"),
-            password=postgres_password,
-            database=os.getenv("POSTGRES_DB", "defaultdb"),
-            sslmode="require"
-        )
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-
-        # Consultar HistoriaClinica
-        query = """
-            SELECT *
-            FROM "HistoriaClinica"
-            WHERE "codEmpresa" = %s
-              AND "fechaAtencion" >= %s::date
-              AND "fechaAtencion" <= %s::date
-            ORDER BY "fechaAtencion" DESC
-        """
-
-        cur.execute(query, (cod_empresa, fecha_inicio, fecha_fin))
-        rows = cur.fetchall()
-
-        # Convertir a lista de diccionarios
-        items = [dict(row) for row in rows]
-
-        cur.close()
-        conn.close()
-
-        logger.info(f"✅ [PostgreSQL] Obtenidos {len(items)} registros de HistoriaClinica")
-        return items
-
-    except ImportError:
-        logger.error("⚠️ [PostgreSQL] psycopg2 no está instalado")
-        return []
-    except Exception as e:
-        logger.error(f"❌ [PostgreSQL] Error obteniendo HistoriaClinica: {e}")
-        traceback.print_exc()
-        return []
-
-
-def obtener_formularios_por_empresa_postgres(cod_empresa, fecha_inicio, fecha_fin):
-    """Obtiene formularios por codEmpresa y rango de fechas desde PostgreSQL"""
-    try:
-        import psycopg2
-        from psycopg2.extras import RealDictCursor
-
-        postgres_password = os.getenv("POSTGRES_PASSWORD")
-        if not postgres_password:
-            logger.warning("⚠️ POSTGRES_PASSWORD no configurada")
-            return []
-
-        # Conectar a PostgreSQL
-        logger.info(f"🔌 [PostgreSQL] Conectando para obtener Formularios por empresa")
-        conn = psycopg2.connect(
-            host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
-            port=int(os.getenv("POSTGRES_PORT", "25060")),
-            user=os.getenv("POSTGRES_USER", "doadmin"),
-            password=postgres_password,
-            database=os.getenv("POSTGRES_DB", "defaultdb"),
-            sslmode="require"
-        )
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-
-        # Consultar formularios por cod_empresa y rango de fechas
-        query = """
-            SELECT *
-            FROM formularios
-            WHERE cod_empresa = %s
-              AND fecha_registro >= %s::date
-              AND fecha_registro <= %s::date
-        """
-
-        cur.execute(query, (cod_empresa, fecha_inicio, fecha_fin))
-        rows = cur.fetchall()
-
-        # Convertir a lista de diccionarios
-        items = [dict(row) for row in rows]
-
-        cur.close()
-        conn.close()
-
-        logger.info(f"✅ [PostgreSQL] Obtenidos {len(items)} formularios por empresa")
-        return items
-
-    except ImportError:
-        logger.error("⚠️ [PostgreSQL] psycopg2 no está instalado")
-        return []
-    except Exception as e:
-        logger.error(f"❌ [PostgreSQL] Error obteniendo formularios por empresa: {e}")
-        traceback.print_exc()
-        return []
-
-
-def obtener_formularios_por_ids_postgres(historia_ids):
-    """Obtiene formularios por wix_ids de HistoriaClinica desde PostgreSQL"""
-    try:
-        import psycopg2
-        from psycopg2.extras import RealDictCursor
-
-        if not historia_ids:
-            return []
-
-        postgres_password = os.getenv("POSTGRES_PASSWORD")
-        if not postgres_password:
-            logger.warning("⚠️ POSTGRES_PASSWORD no configurada")
-            return []
-
-        # Conectar a PostgreSQL
-        logger.info(f"🔌 [PostgreSQL] Conectando para obtener Formularios")
-        conn = psycopg2.connect(
-            host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
-            port=int(os.getenv("POSTGRES_PORT", "25060")),
-            user=os.getenv("POSTGRES_USER", "doadmin"),
-            password=postgres_password,
-            database=os.getenv("POSTGRES_DB", "defaultdb"),
-            sslmode="require"
-        )
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-
-        # Los _id de HistoriaClinica corresponden a wix_id en formularios
-        # Consultar formularios por wix_id
-        query = """
-            SELECT *
-            FROM formularios
-            WHERE wix_id = ANY(%s)
-        """
-
-        cur.execute(query, (historia_ids,))
-        rows = cur.fetchall()
-
-        # Convertir a lista de diccionarios
-        items = [dict(row) for row in rows]
-
-        cur.close()
-        conn.close()
-
-        logger.info(f"✅ [PostgreSQL] Obtenidos {len(items)} formularios")
-        return items
-
-    except ImportError:
-        logger.error("⚠️ [PostgreSQL] psycopg2 no está instalado")
-        return []
-    except Exception as e:
-        logger.error(f"❌ [PostgreSQL] Error obteniendo formularios: {e}")
-        traceback.print_exc()
-        return []
-
-
-def obtener_historia_clinica_wix(cod_empresa, fecha_inicio, fecha_fin):
-    """Obtiene registros de HistoriaClinica desde Wix API"""
-    try:
-        # Usar el endpoint existente de estadísticas o crear consulta directa
-        url = f"https://www.bsl.com.co/_functions/historiaClinicaPorEmpresa"
-        params = {
-            'codEmpresa': cod_empresa,
-            'fechaInicio': fecha_inicio,
-            'fechaFin': fecha_fin
-        }
-
-        response = requests_session.get(url, params=params, timeout=60)
-
-        if response.status_code == 200:
-            data = response.json()
-            if data.get('success'):
-                return data.get('items', [])
-
-        # Si el endpoint no existe, usar consulta alternativa
-        logger.warning(f"⚠️ Endpoint historiaClinicaPorEmpresa no disponible, usando alternativa")
-        return consultar_historia_clinica_directo(cod_empresa, fecha_inicio, fecha_fin)
-
-    except Exception as e:
-        logger.error(f"Error obteniendo HistoriaClinica: {e}")
-        return []
-
-
-def consultar_historia_clinica_directo(cod_empresa, fecha_inicio, fecha_fin):
-    """
-    Consulta directa a Wix para obtener HistoriaClinica.
-    """
-    try:
-        url = f"https://www.bsl.com.co/_functions/pacientesPorEmpresa"
-        params = {
-            'codEmpresa': cod_empresa,
-            'fechaInicio': fecha_inicio,
-            'fechaFin': fecha_fin,
-            'limit': 1000
-        }
-
-        response = requests_session.get(url, params=params, timeout=60)
-
-        if response.status_code == 200:
-            data = response.json()
-            return data.get('items', data.get('data', []))
-
-        logger.warning(f"⚠️ No se pudo obtener datos de HistoriaClinica: {response.status_code}")
-        return []
-
-    except Exception as e:
-        logger.error(f"Error en consulta directa: {e}")
-        return []
-
-
-def obtener_empresa_wix(cod_empresa):
-    """Obtiene información de la empresa desde Wix"""
-    try:
-        return {
-            'codEmpresa': cod_empresa,
-            'empresa': cod_empresa,
-            'nit': None
-        }
-    except Exception as e:
-        logger.error(f"Error obteniendo empresa: {e}")
+        inicio = datetime.strptime(str(origen.get('fechaInicio')), '%Y-%m-%d')
+        fin = datetime.strptime(str(origen.get('fechaFin')), '%Y-%m-%d')
+    except ValueError:
         return None
+    if not cod or fin < inicio:
+        return None
+    return cod, inicio.strftime('%Y-%m-%d'), fin.strftime('%Y-%m-%d')
 
 
-def obtener_formularios_por_ids_wix(historia_ids):
-    """Obtiene formularios por IDs de HistoriaClinica desde Wix"""
+def _calcular_informe(cod_empresa, fecha_inicio, fecha_fin):
+    """Trae los datos y arma el informe. Lo usan la página y el PDF: los dos dicen lo mismo."""
+    datos = informe_datos.traer(cod_empresa, fecha_inicio, fecha_fin)
+    personas = informe_salud.preparar_personas(
+        datos['historias'], datos['formularios'], datos['audios'], datos['visuales'], datos['voces'], datos['laboratorios'])
+    formularios = [p['form'] for p in personas]
+    estadisticas = {
+        'genero': contar_genero(formularios),
+        'edad': contar_edad(formularios),
+        'estadoCivil': contar_estado_civil(formularios),
+        'nivelEducativo': contar_nivel_educativo(formularios),
+        'hijos': contar_hijos(formularios),
+        'ciudadResidencia': contar_ciudad_residencia(formularios),
+        'profesionUOficio': contar_profesion(formularios),
+    }
+    return datos, personas, estadisticas, informe_salud.construir_informe(personas)
+
+
+@app.route('/api/informe-condiciones-salud', methods=['GET'])
+@informe_acceso.requiere_personal
+def informe_condiciones_salud():
+    """Datos del informe para la página interna. Parámetros: codEmpresa, fechaInicio, fechaFin."""
+    parametros = _parametros_informe(request.args)
+    if not parametros:
+        return jsonify({'success': False, 'error': 'Revisa el código de la empresa y las fechas.'}), 400
+    cod_empresa, fecha_inicio, fecha_fin = parametros
     try:
-        if not historia_ids:
-            return []
-
-        all_formularios = []
-        batch_size = 50
-
-        for i in range(0, len(historia_ids), batch_size):
-            batch_ids = historia_ids[i:i + batch_size]
-
-            url = f"https://www.bsl.com.co/_functions/formulariosPorIds"
-            response = requests_session.post(url, json={'ids': batch_ids}, timeout=60)
-
-            if response.status_code == 200:
-                data = response.json()
-                items = data.get('items', data.get('data', []))
-                all_formularios.extend(items)
-
-        return all_formularios
-
+        negado = informe_acceso.negar_empresa(cod_empresa)
+        if negado:
+            return jsonify({'success': False, 'error': negado}), 403
+        datos, personas, estadisticas, informe = _calcular_informe(cod_empresa, fecha_inicio, fecha_fin)
+        logger.info(f"📊 Informe de condiciones de salud {cod_empresa} {fecha_inicio}–{fecha_fin}: "
+                    f"{len(personas)} personas, lo pidió el usuario {informe_acceso.usuario_actual()['id']}")
+        if not personas:
+            return jsonify({'success': False, 'message': 'No hay evaluaciones terminadas de esa empresa en ese período.'})
+        # Uso interno (Excel de la IPS): aquí sí van nombres. Nunca se manda al PDF.
+        seguimiento = [
+            {'nombres': f"{h.get('primerNombre') or ''} {h.get('primerApellido') or ''}".strip(), 'documento': h.get('numeroId') or '',
+             'sistema': informe_salud.NOMBRE_SISTEMA[s], 'diagnostico': dx}
+            for h in informe_salud.una_por_persona(datos['historias'])
+            for dx in informe_salud.diagnosticos_de(h) for s in informe_salud.sistemas_de(dx)]
+        respuesta = jsonify({
+            'success': True, 'codEmpresa': cod_empresa, 'fechaInicio': fecha_inicio, 'fechaFin': fecha_fin,
+            'totalAtenciones': len(personas), 'totalFormularios': sum(1 for p in personas if p['form']),
+            'empresaInfo': {'empresa': datos['empresa'].get('empresa') or cod_empresa, 'nit': datos['empresa'].get('nit') or '',
+                            'codEmpresa': cod_empresa},
+            'estadisticas': estadisticas, 'informe': informe, 'informacionTeorica': informe_salud.TEORIA,
+            'interno': {
+                'seguimiento': seguimiento, 'historias': datos['historias'],
+                'formularios': [{c: f.get(c) for c in informe_datos.COLUMNAS_FORMULARIO_EXCEL} for f in datos['formularios']]},
+        })
+        respuesta.headers['Cache-Control'] = 'no-store'
+        return respuesta
     except Exception as e:
-        logger.error(f"Error obteniendo formularios: {e}")
-        return []
+        logger.error(f"❌ Error generando informe: {type(e).__name__}")
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': 'No se pudo generar el informe. Intenta de nuevo.'}), 500
 
 
 # Funciones de conteo de estadísticas
@@ -10670,7 +10218,7 @@ def contar_hijos(items):
 
     for item in items:
         try:
-            hijos = int(item.get('hijos', 0))
+            hijos = int(item.get('hijos'))  # sin respuesta no es «sin hijos»
             if hijos == 0:
                 grupos['sinHijos'] += 1
             elif hijos == 1:
@@ -10754,7 +10302,7 @@ def contar_profesion(items):
     for item in items:
         # PostgreSQL usa profesion_oficio, Wix usa profesionUOficio
         profesion = str(item.get('profesion_oficio', item.get('profesionUOficio', '')) or '').upper().strip()
-        if profesion:
+        if profesion and profesion not in ('N/A', 'NA', 'NO', 'NINGUNA', 'NINGUNO', '-', '.'):
             valores.append(profesion)
 
     profesiones_map = dict(_agrupar_texto_libre(valores).values())
@@ -10771,141 +10319,8 @@ def contar_profesion(items):
     return {'total': total, 'profesiones': profesiones}
 
 
-def contar_encuesta_salud(items):
-    total = len(items)
-    respuestas_map = {}
-
-    # Campos de salud en PostgreSQL (snake_case) vs Wix (camelCase o array)
-    campos_salud_postgres = [
-        ('dolor_cabeza', 'Dolor de Cabeza'),
-        ('dolor_espalda', 'Dolor de Espalda'),
-        ('ruido_jaqueca', 'Ruido/Jaqueca'),
-        ('problemas_sueno', 'Problemas de Sueño'),
-        ('presion_alta', 'Presión Alta'),
-        ('problemas_azucar', 'Problemas de Azúcar'),
-        ('problemas_cardiacos', 'Problemas Cardíacos'),
-        ('enfermedad_pulmonar', 'Enfermedad Pulmonar'),
-        ('enfermedad_higado', 'Enfermedad del Hígado'),
-        ('hernias', 'Hernias'),
-        ('hormigueos', 'Hormigueos'),
-        ('varices', 'Varices'),
-        ('hepatitis', 'Hepatitis'),
-        ('cirugia_ocular', 'Cirugía Ocular'),
-        ('cirugia_programada', 'Cirugía Programada'),
-        ('condicion_medica', 'Condición Médica'),
-        ('embarazo', 'Embarazo'),
-        ('fuma', 'Fuma'),
-        ('consumo_licor', 'Consumo de Licor'),
-        ('ejercicio', 'Ejercicio'),
-        ('usa_anteojos', 'Usa Anteojos'),
-        ('usa_lentes_contacto', 'Usa Lentes de Contacto')
-    ]
-
-    for item in items:
-        # Intentar primero el formato Wix (array encuestaSalud)
-        encuesta = item.get('encuestaSalud', [])
-        if isinstance(encuesta, list) and len(encuesta) > 0:
-            for respuesta in encuesta:
-                resp = str(respuesta).upper().strip()
-                if resp:
-                    respuestas_map[resp] = respuestas_map.get(resp, 0) + 1
-        else:
-            # Formato PostgreSQL (campos individuales)
-            for campo_db, nombre_display in campos_salud_postgres:
-                valor = str(item.get(campo_db, '')).upper().strip()
-                # Solo contar respuestas afirmativas (SÍ, SI, S, TRUE, 1, etc.)
-                if valor in ['SÍ', 'SI', 'S', 'TRUE', '1', 'YES', 'Y']:
-                    respuestas_map[nombre_display.upper()] = respuestas_map.get(nombre_display.upper(), 0) + 1
-
-    respuestas = sorted([
-        {
-            'nombre': respuesta,
-            'cantidad': cantidad,
-            'porcentaje': (cantidad / total * 100) if total > 0 else 0
-        }
-        for respuesta, cantidad in respuestas_map.items()
-    ], key=lambda x: x['cantidad'], reverse=True)
-
-    return {'total': total, 'respuestas': respuestas}
-
-
-def contar_diagnosticos(items):
-    total = len(items)
-    diagnosticos_map = {}
-    sin_diagnostico = 0
-
-    for item in items:
-        md_dx1 = str(item.get('mdDx1') or '').strip()
-        if not md_dx1:
-            sin_diagnostico += 1
-            continue
-        for dx in md_dx1.replace(';', ',').split(','):
-            dx_clean = dx.strip().upper()
-            if dx_clean:
-                diagnosticos_map[dx_clean] = diagnosticos_map.get(dx_clean, 0) + 1
-
-    diagnosticos = sorted([
-        {
-            'nombre': dx,
-            'cantidad': cantidad,
-            'porcentaje': (cantidad / total * 100) if total > 0 else 0
-        }
-        for dx, cantidad in diagnosticos_map.items()
-    ], key=lambda x: x['cantidad'], reverse=True)
-
-    return {
-        'total': total,
-        'diagnosticos': diagnosticos,
-        'sinDiagnostico': {
-            'cantidad': sin_diagnostico,
-            'porcentaje': (sin_diagnostico / total * 100) if total > 0 else 0
-        }
-    }
-
-
-def generar_sve(items):
-    """Genera datos del Sistema de Vigilancia Epidemiológica"""
-    pacientes = []
-    resumen = {'visual': 0, 'auditivo': 0, 'controlPeso': 0}
-
-    for item in items:
-        nombres = f"{item.get('primerNombre', '')} {item.get('primerApellido', '')}".strip()
-        documento = item.get('numeroId', '')
-
-        all_dx = []
-        for dx_field in ['mdDx1', 'mdDx2']:
-            dx_value = str(item.get(dx_field) or '').strip()
-            if dx_value:
-                all_dx.extend([d.strip().upper() for d in dx_value.replace(';', ',').split(',')])
-
-        for dx in all_dx:
-            sistema = None
-            if dx in SVE_VISUAL_CONDITIONS:
-                sistema = 'Visual'
-                resumen['visual'] += 1
-            elif dx in SVE_AUDITORY_CONDITIONS:
-                sistema = 'Auditivo'
-                resumen['auditivo'] += 1
-            elif dx in SVE_WEIGHT_CONDITIONS:
-                sistema = 'Control de Peso'
-                resumen['controlPeso'] += 1
-
-            if sistema:
-                pacientes.append({
-                    'nombres': nombres,
-                    'documento': documento,
-                    'sistema': sistema,
-                    'diagnostico': dx
-                })
-
-    return {
-        'pacientes': pacientes,
-        'resumen': resumen,
-        'totalPacientesAfectados': len(pacientes)
-    }
-
-
 @app.route('/informes.html', methods=['GET'])
+@informe_acceso.requiere_personal
 def serve_informes():
     """Sirve la página de informes"""
     return send_from_directory('static', 'informes.html')
@@ -10921,19 +10336,22 @@ def _titulo_legible(texto):
     )
 
 
-def _filas_porcentaje(pares, no_reporta=True):
+def _filas_porcentaje(pares, no_reporta=True, etiqueta_resto='No reporta'):
     """[(nombre, porcentaje)] -> filas para el PDF. Agrega 'No reporta' con lo que falta para el 100%."""
     filas = [{'nombre': nombre, 'porcentaje': porcentaje} for nombre, porcentaje in pares]
     resto = 100 - sum(porcentaje for _, porcentaje in pares)
     if no_reporta and resto >= 0.05:
-        filas.append({'nombre': 'No reporta', 'porcentaje': resto, 'sinDato': True})
+        filas.append({'nombre': etiqueta_resto, 'porcentaje': resto, 'sinDato': True})
     return filas
 
 
 def _filas_top(lista, max_items, etiqueta_otros):
     """Top N de una lista {nombre, porcentaje}; el resto se agrupa en una sola fila."""
-    pares = [(_titulo_legible(x['nombre']), x['porcentaje']) for x in lista[:max_items]]
-    otros = sum(x['porcentaje'] for x in lista[max_items:])
+    # Texto libre: hay quien escribe su dirección o su documento en «ciudad». Lo que puso menos de 3 personas
+    # va en «otros», igual que lo que trae un número largo o de dirección.
+    publicables = [x for x in lista if informe_salud.texto_publicable(x['nombre'], x['cantidad'])][:max_items]
+    pares = [(_titulo_legible(x['nombre']), x['porcentaje']) for x in publicables]
+    otros = sum(x['porcentaje'] for x in lista) - sum(x['porcentaje'] for x in publicables)
     if otros >= 0.05:
         pares.append((etiqueta_otros, otros))
     return _filas_porcentaje(pares)
@@ -10944,406 +10362,86 @@ def construir_distribuciones_pdf(estadisticas):
     Filas de cada sección del PDF del informe, solo en porcentajes.
     El PDF va al cliente y no debe revelar cuántas personas se atendieron.
     """
-    edad = estadisticas['edad']['rangos']
-    estados = estadisticas['estadoCivil']['estados']
-    niveles = estadisticas['nivelEducativo']['niveles']
-    hijos = estadisticas['hijos']['grupos']
+    total = estadisticas['genero']['total']
+
+    def filas(grupos, nombres):
+        conteos = [(nombre, grupos[clave]['cantidad']) for clave, nombre in nombres]
+        falta = total - sum(c for _, c in conteos)
+        salida = informe_salud.particion(conteos + [('No reporta', falta)], total)
+        return [{**f, 'sinDato': True} if f['nombre'] == 'No reporta' else f for f in salida]
+
     genero = estadisticas['genero']
-
-    # SVE: porcentaje de trabajadores evaluados (únicos) que entran a cada sistema
-    total_evaluados = estadisticas['diagnosticos']['total']
-    documentos_sve = {'Visual': set(), 'Auditivo': set(), 'Control de Peso': set()}
-    for paciente in estadisticas['sve']['pacientes']:
-        documentos_sve[paciente['sistema']].add(paciente['documento'])
-    sve = {
-        sistema: (len(documentos) / total_evaluados * 100) if total_evaluados > 0 else 0
-        for sistema, documentos in documentos_sve.items()
-    }
-
     return {
-        'sve': sve,
+        # El sexo no se une aunque sean pocas personas: la norma lo pide y no revela nada de su salud
         'genero': _filas_porcentaje([
             ('Masculino', genero['masculino']['porcentaje']),
             ('Femenino', genero['femenino']['porcentaje'])
-        ]),
-        'edad': _filas_porcentaje([
-            ('15 a 20 años', edad['15-20']['porcentaje']),
-            ('21 a 30 años', edad['21-30']['porcentaje']),
-            ('31 a 40 años', edad['31-40']['porcentaje']),
-            ('41 a 50 años', edad['41-50']['porcentaje']),
-            ('Mayor de 50 años', edad['mayor50']['porcentaje'])
-        ]),
-        'estadoCivil': _filas_porcentaje([
-            ('Soltero(a)', estados['soltero']['porcentaje']),
-            ('Unión libre', estados['unionLibre']['porcentaje']),
-            ('Casado(a)', estados['casado']['porcentaje']),
-            ('Divorciado(a)', estados['divorciado']['porcentaje']),
-            ('Viudo(a)', estados['viudo']['porcentaje'])
-        ]),
-        'nivelEducativo': _filas_porcentaje([
-            ('Primaria', niveles['primaria']['porcentaje']),
-            ('Secundaria', niveles['secundaria']['porcentaje']),
-            ('Universitario', niveles['universitario']['porcentaje']),
-            ('Postgrado', niveles['postgrado']['porcentaje'])
-        ]),
-        'hijos': _filas_porcentaje([
-            ('Sin hijos', hijos['sinHijos']['porcentaje']),
-            ('1 hijo', hijos['unHijo']['porcentaje']),
-            ('2 hijos', hijos['dosHijos']['porcentaje']),
-            ('3 o más hijos', hijos['tresOMas']['porcentaje'])
-        ]),
+        ], etiqueta_resto='Otro o no reporta'),
+        'edad': filas(estadisticas['edad']['rangos'], [
+            ('15-20', '15 a 20 años'), ('21-30', '21 a 30 años'), ('31-40', '31 a 40 años'), ('41-50', '41 a 50 años'),
+            ('mayor50', 'Mayor de 50 años')]),
+        'estadoCivil': filas(estadisticas['estadoCivil']['estados'], [
+            ('soltero', 'Soltero(a)'), ('unionLibre', 'Unión libre'), ('casado', 'Casado(a)'), ('divorciado', 'Divorciado(a)'),
+            ('viudo', 'Viudo(a)')]),
+        'nivelEducativo': filas(estadisticas['nivelEducativo']['niveles'], [
+            ('primaria', 'Primaria'), ('secundaria', 'Secundaria'), ('universitario', 'Universitario'), ('postgrado', 'Postgrado')]),
+        'hijos': filas(estadisticas['hijos']['grupos'], [
+            ('sinHijos', 'Sin hijos'), ('unHijo', '1 hijo'), ('dosHijos', '2 hijos'), ('tresOMas', '3 o más hijos')]),
         'ciudadResidencia': _filas_top(estadisticas['ciudadResidencia']['ciudades'], 12, 'Otras ciudades'),
         'profesionUOficio': _filas_top(estadisticas['profesionUOficio']['profesiones'], 12, 'Otras profesiones u oficios'),
-        # Una persona puede marcar varias condiciones: no suman 100%
-        'encuestaSalud': [
-            {'nombre': _titulo_legible(r['nombre']), 'porcentaje': r['porcentaje']}
-            for r in estadisticas['encuestaSalud']['respuestas'][:20]
-        ],
-        'diagnosticos': [
-            {'nombre': d['nombre'], 'porcentaje': d['porcentaje']}
-            for d in estadisticas['diagnosticos']['diagnosticos'][:15]
-        ]
     }
 
 
-def generar_conclusiones_informe(estadisticas, total_atenciones, empresa_nombre):
-    """
-    Genera conclusiones y recomendaciones finales basadas en las estadísticas del informe.
-
-    Args:
-        estadisticas: dict con todas las estadísticas calculadas
-        total_atenciones: int número total de atenciones
-        empresa_nombre: str razón social que aparece en el informe
-
-    Returns:
-        list de conclusiones/recomendaciones
-    """
-    conclusiones = []
-
-    # 1. Conclusión sobre cobertura (sin mencionar cantidad específica)
-    conclusiones.append(
-        f"Durante el período analizado se realizaron evaluaciones médicas ocupacionales "
-        f"a los trabajadores de {empresa_nombre}, cumpliendo con los requisitos establecidos en la normatividad vigente "
-        f"de salud ocupacional y seguridad en el trabajo."
-    )
-
-    # 2. Conclusión sobre demografía de género
-    if estadisticas.get('genero'):
-        masculino_pct = estadisticas['genero'].get('masculino', {}).get('porcentaje', 0)
-        femenino_pct = estadisticas['genero'].get('femenino', {}).get('porcentaje', 0)
-        genero_predominante = "masculina" if masculino_pct > femenino_pct else "femenina"
-        conclusiones.append(
-            f"La población trabajadora evaluada presenta una composición predominantemente {genero_predominante} "
-            f"({max(masculino_pct, femenino_pct):.1f}%), lo cual debe considerarse para el diseño de programas "
-            f"de prevención y promoción de la salud enfocados en las necesidades específicas de cada grupo."
-        )
-
-    # 3. Conclusión sobre edad
-    if estadisticas.get('edad'):
-        rangos = estadisticas['edad'].get('rangos', {})
-        rango_mayor = max(rangos.items(), key=lambda x: x[1].get('cantidad', 0))
-        rango_nombre = {
-            '15-20': 'joven (15-20 años)',
-            '21-30': 'joven adulto (21-30 años)',
-            '31-40': 'adulto (31-40 años)',
-            '41-50': 'adulto maduro (41-50 años)',
-            'mayor50': 'mayor de 50 años'
-        }.get(rango_mayor[0], rango_mayor[0])
-
-        conclusiones.append(
-            f"El grupo etario más representativo corresponde a población {rango_nombre} "
-            f"({rango_mayor[1].get('porcentaje', 0):.1f}%), lo que implica la necesidad de implementar "
-            f"estrategias preventivas específicas para este rango de edad, considerando los factores "
-            f"de riesgo ocupacional asociados."
-        )
-
-    # 4. Conclusión sobre diagnósticos (si hay) - sin mencionar cantidad
-    if estadisticas.get('diagnosticos'):
-        diagnosticos_list = estadisticas['diagnosticos'].get('diagnosticos', [])
-        if diagnosticos_list:
-            conclusiones.append(
-                f"Se identificaron diversas condiciones de salud en la población evaluada, "
-                f"siendo fundamental establecer un sistema de vigilancia epidemiológica que permita el seguimiento "
-                f"y control de las condiciones más prevalentes, con énfasis en aquellas relacionadas con el trabajo."
-            )
-
-    # 5. Recomendación sobre exámenes periódicos
-    conclusiones.append(
-        "Se recomienda mantener la periodicidad de las evaluaciones médicas ocupacionales según lo establecido "
-        "en la normatividad vigente, con el fin de realizar seguimiento continuo al estado de salud de los trabajadores "
-        "y detectar oportunamente cualquier alteración relacionada con las condiciones de trabajo."
-    )
-
-    # 6. Recomendación sobre sistemas de vigilancia
-    conclusiones.append(
-        "Es necesario fortalecer los Sistemas de Vigilancia Epidemiológica (SVE) existentes, particularmente "
-        "en conservación visual, auditiva y osteomuscular, garantizando que todos los trabajadores expuestos "
-        "a factores de riesgo específicos sean monitoreados de manera sistemática y oportuna."
-    )
-
-    # 7. Recomendación sobre capacitación
-    conclusiones.append(
-        "Se debe implementar un programa continuo de capacitación en prevención de riesgos laborales, "
-        "autocuidado y estilos de vida saludable, adaptado a las características demográficas y ocupacionales "
-        "de la población trabajadora identificadas en este informe."
-    )
-
-    # 8. Recomendación sobre equipos de protección
-    conclusiones.append(
-        "Garantizar la dotación, uso adecuado y mantenimiento de los elementos de protección personal (EPP) "
-        "requeridos según el análisis de riesgos de cada puesto de trabajo, realizando inspecciones periódicas "
-        "y reforzando la cultura de seguridad en toda la organización."
-    )
-
-    # 9. Recomendación sobre seguimiento
-    conclusiones.append(
-        "Establecer un sistema de seguimiento sistemático para todos los casos que requieran restricciones "
-        "o recomendaciones médico-laborales, asegurando el cumplimiento de las mismas y la reubicación "
-        "adecuada cuando sea necesario, en cumplimiento de la normatividad de inclusión laboral."
-    )
-
-    # 10. Conclusión final
-    conclusiones.append(
-        "La información presentada en este informe constituye una herramienta fundamental para la toma "
-        "de decisiones en materia de seguridad y salud en el trabajo, permitiendo a la empresa priorizar "
-        "acciones preventivas y correctivas que contribuyan al bienestar integral de sus trabajadores "
-        "y al cumplimiento de la normatividad vigente en salud ocupacional."
-    )
-
-    return conclusiones
-
-
-@app.route('/api/generar-pdf-informe', methods=['POST', 'OPTIONS'])
+@app.route('/api/generar-pdf-informe', methods=['POST'])
+@informe_acceso.requiere_personal
 def generar_pdf_informe():
     """
-    Genera un PDF profesional del informe de condiciones de salud usando WeasyPrint.
-    El PDF muestra solo porcentajes: nunca el número de personas atendidas.
-
-    Recibe:
-        - codEmpresa: Código de la empresa
-        - fechaInicio: Fecha de inicio del período
-        - fechaFin: Fecha fin del período
-
-    Retorna:
-        - PDF file para descarga directa
+    PDF del informe para la empresa cliente (Res. 1843/2025, art. 20). Solo porcentajes: ni el número de
+    personas atendidas ni un dato individual. Recibe codEmpresa, fechaInicio, fechaFin y, opcionales,
+    recomendacionesIA, exposicionEmpresa y analisisMedico.
     """
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'}), 200
-
     try:
-        data = request.get_json()
-        cod_empresa = data.get('codEmpresa')
-        fecha_inicio = data.get('fechaInicio')
-        fecha_fin = data.get('fechaFin')
-        recomendaciones_ia = data.get('recomendacionesIA', {})  # Recomendaciones generadas por OpenAI (opcional)
+        data = request.get_json(silent=True) or {}
+        parametros = _parametros_informe(data)
+        if not parametros:
+            return jsonify({'success': False, 'error': 'Revisa el código de la empresa y las fechas.'}), 400
+        cod_empresa, fecha_inicio, fecha_fin = parametros
+        negado = informe_acceso.negar_empresa(cod_empresa)
+        if negado:
+            return jsonify({'success': False, 'error': negado}), 403
+        recibidas = data.get('recomendacionesIA')
+        recomendaciones_ia = {k: str(v).strip()[:6000] for k, v in recibidas.items() if k in TIPOS_RECOMENDACION} \
+            if isinstance(recibidas, dict) else {}
+        exposicion_empresa = str(data.get('exposicionEmpresa') or '').strip()[:6000]
+        analisis_medico = str(data.get('analisisMedico') or '').strip()[:6000]
 
-        if not cod_empresa or not fecha_inicio or not fecha_fin:
-            return jsonify({
-                'success': False,
-                'error': 'Faltan parámetros requeridos: codEmpresa, fechaInicio, fechaFin'
-            }), 400
+        datos, personas, estadisticas, informe = _calcular_informe(cod_empresa, fecha_inicio, fecha_fin)
+        if not personas:
+            return jsonify({'success': False, 'error': 'No hay evaluaciones terminadas de esa empresa en ese período.'}), 404
+        empresa_razon_social = datos['empresa'].get('empresa') or cod_empresa
+        empresa_nit = datos['empresa'].get('nit') or ''
+        if not informe['detalle']:
+            recomendaciones_ia = {}
+        # Lo escrito a mano o por la IA no puede nombrar a nadie (art. 20)
+        for donde, texto in [('los peligros por cargo', exposicion_empresa), ('el análisis del médico', analisis_medico),
+                             ('las recomendaciones de IA', ' . '.join(recomendaciones_ia.values()))]:
+            hallado = informe_salud.nombra_a_alguien(texto, datos['historias'])
+            if hallado:
+                return jsonify({'success': False, 'error': f'En {donde} aparece «{hallado}», que parece el nombre, el documento o el celular '
+                                                           'de un trabajador. Quítalo: la ley no permite datos personales en este informe.'}), 400
+        info_teorica = informe_salud.TEORIA
 
-        logger.info(f"📄 Generando PDF del informe para {cod_empresa} ({fecha_inicio} - {fecha_fin})")
-        if recomendaciones_ia:
-            logger.info(f"📝 Incluidas {len(recomendaciones_ia)} recomendaciones de IA")
-            logger.info(f"📝 Tipos de recomendaciones: {list(recomendaciones_ia.keys())}")
-        else:
-            logger.info(f"⚠️ No se recibieron recomendaciones de IA")
+        # Logo y firma del médico
+        def en_base64(nombre):
+            ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', nombre)
+            if not os.path.exists(ruta):
+                return ''
+            with open(ruta, 'rb') as f:
+                return base64.b64encode(f.read()).decode('utf-8')
+        logo_base64 = en_base64('logo-bsl.png')
+        firma_reatiga_base64 = en_base64('FIRMA-JUAN134.jpeg')
 
-        # 1. Obtener información de la empresa desde PostgreSQL
-        empresa_razon_social = cod_empresa  # Default fallback
-        empresa_nit = ''
-
-        try:
-            import psycopg2
-            from psycopg2.extras import RealDictCursor
-
-            postgres_password = os.getenv("POSTGRES_PASSWORD")
-            if postgres_password:
-                conn_empresa = psycopg2.connect(
-                    host=os.getenv("POSTGRES_HOST", "bslpostgres-do-user-19197755-0.k.db.ondigitalocean.com"),
-                    port=int(os.getenv("POSTGRES_PORT", "25060")),
-                    user=os.getenv("POSTGRES_USER", "doadmin"),
-                    password=postgres_password,
-                    database=os.getenv("POSTGRES_DB", "defaultdb"),
-                    sslmode='require'
-                )
-                cursor_pg = conn_empresa.cursor(cursor_factory=RealDictCursor)
-                cursor_pg.execute(
-                    "SELECT empresa, nit FROM empresas WHERE cod_empresa = %s",
-                    (cod_empresa,)
-                )
-                empresa_row = cursor_pg.fetchone()
-                cursor_pg.close()
-                conn_empresa.close()
-
-                if empresa_row:
-                    empresa_razon_social = empresa_row.get('empresa') or cod_empresa
-                    empresa_nit = empresa_row.get('nit') or ''
-                    logger.info(f"✅ Empresa encontrada: {empresa_razon_social} (NIT: {empresa_nit})")
-                else:
-                    logger.warning(f"⚠️ No se encontró empresa con código {cod_empresa}, usando código como nombre")
-            else:
-                logger.warning(f"⚠️ POSTGRES_PASSWORD no configurada, usando codEmpresa como nombre")
-        except Exception as e:
-            logger.error(f"❌ Error al obtener datos de empresa: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-
-        # 2. Obtener los datos del informe (reutilizar la lógica existente)
-        historia_clinica_items = obtener_historia_clinica_postgres(cod_empresa, fecha_inicio, fecha_fin)
-        total_atenciones = len(historia_clinica_items)
-
-        # Obtener formularios por empresa y fecha
-        formulario_items = obtener_formularios_por_empresa_postgres(cod_empresa, fecha_inicio, fecha_fin)
-        total_formularios = len(formulario_items)
-
-        # Fallback: si no hay formularios con Strategy 1, intentar Strategy 2
-        if total_formularios == 0:
-            logger.info("⚠️ Strategy 1 (cod_empresa + fecha) retornó 0 formularios. Intentando Strategy 2 (wix_id)...")
-            historia_ids = [item.get('_id') for item in historia_clinica_items if item.get('_id')]
-            formulario_items = obtener_formularios_por_ids_postgres(historia_ids)
-            total_formularios = len(formulario_items)
-
-        logger.info(f"✅ Encontrados {total_atenciones} atenciones y {total_formularios} formularios")
-
-        # Calcular estadísticas (usando las funciones existentes)
-        estadisticas = {
-            'genero': contar_genero(formulario_items),
-            'edad': contar_edad(formulario_items),
-            'estadoCivil': contar_estado_civil(formulario_items),
-            'nivelEducativo': contar_nivel_educativo(formulario_items),
-            'hijos': contar_hijos(formulario_items),
-            'ciudadResidencia': contar_ciudad_residencia(formulario_items),
-            'profesionUOficio': contar_profesion(formulario_items),
-            'encuestaSalud': contar_encuesta_salud(formulario_items),
-            'diagnosticos': contar_diagnosticos(historia_clinica_items),
-            'sve': generar_sve(historia_clinica_items)
-        }
-
-        # Información teórica (copiada del endpoint existente)
-        info_teorica = {
-            'marcoGeneral': {
-                'titulo': 'Marco General',
-                'descripcion': 'La calidad institucional en BIENESTAR Y SALUD LABORAL SAS se enmarca en la atención pertinente, oportuna, segura y eficaz emitida al usuario remitido por el cliente empresarial. Los exámenes de preingreso y periódicos son una herramienta indispensable para la implementación de los Sistemas de Vigilancia Epidemiológica.'
-            },
-            'objetivos': [
-                {
-                    'numero': '01',
-                    'titulo': 'Conocer las características demográficas de la población trabajadora',
-                    'icono': 'demographics'
-                },
-                {
-                    'numero': '02',
-                    'titulo': 'Evaluar las condiciones de salud de la población trabajadora de la empresa',
-                    'icono': 'health'
-                },
-                {
-                    'numero': '03',
-                    'titulo': 'Detectar de forma oportuna, alteraciones de salud en los trabajadores',
-                    'icono': 'detection'
-                },
-                {
-                    'numero': '04',
-                    'titulo': 'Determinar los hábitos más frecuentes que puedan favorecer enfermedades en la población evaluada',
-                    'icono': 'habits'
-                },
-                {
-                    'numero': '05',
-                    'titulo': 'Identificar la prevalencia de enfermedad relacionada con el trabajo',
-                    'icono': 'prevalence'
-                }
-            ],
-            'metodologia': {
-                'titulo': 'Metodología para evaluar',
-                'descripcion': 'De acuerdo a su sistema de vigilancia epidemiológica de conservación de la salud de sus trabajadores realizará los exámenes médicos ocupacionales correspondientes al año mencionado, con el fin de dar cumplimiento a la legislación vigente e investigar y monitorear las condiciones de salud de sus trabajadores.',
-                'pruebas': [
-                    {
-                        'nombre': 'Evaluación médica',
-                        'descripcion': 'Se realizan con el fin de determinar en forma preventiva, posibles alteraciones temporales, permanentes o agravadas del estado de salud del trabajador que en contacto con su puesto de trabajo alterarían el perfil biológico de cada persona'
-                    },
-                    {
-                        'nombre': 'Prueba Osteomuscular',
-                        'descripcion': 'Se tiene como herramienta fundamental de trabajo, la realización del examen postural y osteomuscular bien sea de ingreso, periódico o de retiro'
-                    },
-                    {
-                        'nombre': 'Optometría',
-                        'descripcion': 'Es un examen de alta sensibilidad que evalúa la capacidad visual tanto en el joven como en el adulto, y permite identificar si la visión es normal o si presenta alguna patología que deba ser diagnosticada'
-                    },
-                    {
-                        'nombre': 'Audiometría tamiz',
-                        'descripcion': 'Es una prueba subjetiva utilizada para saber si la audición de un sujeto es normal o anormal, a través de ella se puede establecer el umbral mínimo de audición.'
-                    }
-                ]
-            },
-            'contenidoInforme': [
-                'Información sociodemográfica de la población trabajadora (sexo, grupos etarios, composición familiar, estrato socioeconómico)',
-                'Información de antecedentes de exposición laboral a diferentes factores de riesgos ocupacionales',
-                'Información de exposición laboral actual, según la manifestación de los trabajadores y los resultados objetivos analizados durante la evaluación médica',
-                'Sintomatología reportada por los trabajadores',
-                'Resultados generales de las pruebas clínicas o paraclínicas complementarias a los exámenes físicos realizados',
-                'Diagnósticos encontrados en la población trabajadora',
-                'Análisis y conclusiones de la evaluación',
-                'Recomendaciones'
-            ],
-            'conceptosMedicos': [
-                {
-                    'concepto': 'Elegible para el cargo sin recomendaciones laborales',
-                    'descripcion': 'En BSL usamos este concepto para describir a una persona que cumple con los requisitos necesarios para ocupar un puesto de trabajo sin necesidad de recomendaciones adicionales relacionadas con su capacidad física o mental.',
-                    'color': 'green'
-                },
-                {
-                    'concepto': 'Elegible para el cargo con recomendaciones laborales',
-                    'descripcion': 'Se refiere a una persona que cumple con los requisitos mínimos para ocupar un puesto de trabajo, pero con ciertas recomendaciones o consideraciones específicas en relación con su capacidad física o mental.',
-                    'color': 'yellow'
-                },
-                {
-                    'concepto': 'No elegible para el cargo por fuera del profesiograma',
-                    'descripcion': 'Se refiere a una situación en la que una persona no cumple con los requisitos establecidos en el profesiograma para ocupar un determinado puesto de trabajo.',
-                    'color': 'red'
-                },
-                {
-                    'concepto': 'Pendiente',
-                    'descripcion': 'Se refiere a una situación en la que una persona no ha sido evaluada o se requiere más información antes de determinar su elegibilidad para ocupar un cargo específico.',
-                    'color': 'orange'
-                }
-            ],
-            'sugerenciasGenerales': [
-                'Proporcionar equipos de protección personal adecuados para todos los trabajadores',
-                'Establecer un programa de ejercicios de estiramiento y fortalecimiento para los trabajadores',
-                'Establecer un programa de vigilancia auditiva para los trabajadores expuestos a ruido',
-                'Establecer un programa de prevención de estrés laboral para los trabajadores',
-                'Establecer un programa de educación para los trabajadores sobre cómo prevenir lesiones musculoesqueléticas',
-                'Establecer un programa de evaluación de riesgos para identificar y evaluar los riesgos para la salud y la seguridad en el lugar de trabajo',
-                'Establecer un programa de capacitación para los trabajadores sobre cómo prevenir lesiones y enfermedades relacionadas con el trabajo',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a sustancias químicas peligrosas',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a la radiación',
-                'Establecer un programa de vigilancia de la salud para los trabajadores expuestos a la exposición a temperaturas extremas'
-            ]
-        }
-
-        # 2. Convertir logo BSL a base64
-        logo_path = os.path.join(os.path.dirname(__file__), 'static', 'logo-bsl.png')
-        logo_base64 = ''
-        if os.path.exists(logo_path):
-            with open(logo_path, 'rb') as f:
-                logo_base64 = base64.b64encode(f.read()).decode('utf-8')
-
-        # 2.1 Convertir firma del Dr. Reátiga a base64
-        firma_reatiga_path = os.path.join(os.path.dirname(__file__), 'static', 'FIRMA-JUAN134.jpeg')
-        firma_reatiga_base64 = ''
-        if os.path.exists(firma_reatiga_path):
-            with open(firma_reatiga_path, 'rb') as f:
-                firma_reatiga_base64 = base64.b64encode(f.read()).decode('utf-8')
-
-        # 2.1b Reutilizar firma del Dr. Reátiga para la página de custodia
-        firma_representante_base64 = firma_reatiga_base64
-
-        # 2.2 Generar conclusiones finales
-        conclusiones_finales = generar_conclusiones_informe(estadisticas, total_atenciones, empresa_razon_social)
-
-        # 2.5 Filas en porcentaje para tablas y barras del PDF
-        distribuciones = construir_distribuciones_pdf(estadisticas)
+        distribuciones = construir_distribuciones_pdf(estadisticas) if informe['detalle'] else None
 
         # 3. Formatear fechas en español
         def formatear_fecha_espanol(fecha_str):
@@ -11358,35 +10456,22 @@ def generar_pdf_informe():
 
         fecha_inicio_formato = formatear_fecha_espanol(fecha_inicio)
         fecha_fin_formato = formatear_fecha_espanol(fecha_fin)
-        # Fecha para la portada, la firma y la página de custodia (formato custodia: FEBRERO 6 de 2026)
+        # Fecha para la portada, la firma y la carta de custodia
         fecha_ahora = obtener_fecha_colombia()
         fecha_elaboracion = f"{fecha_ahora.day} de {MESES_ESPANOL[fecha_ahora.month]} de {fecha_ahora.year}"
-        fecha_custodia_mes = MESES_ESPANOL.get(fecha_ahora.month, '').upper()
-        fecha_custodia_dia = fecha_ahora.day
-        fecha_custodia_anio = fecha_ahora.year
 
         # 4. Renderizar template HTML con Jinja2
         template_path = os.path.join(os.path.dirname(__file__), 'templates', 'informe_pdf.html')
         with open(template_path, 'r', encoding='utf-8') as f:
             template_content = f.read()
 
-        template = Template(template_content)
-        # Datos del médico firmante
+        # autoescape: aquí entran textos libres (cargos, ciudades, lo que escribe el personal)
+        template = Template(template_content, autoescape=True)
         medico_firmante = {
             'nombre': 'JUAN JOSE REATIGA',
             'registro': 'C.C.: 7.472.676 - REGISTRO MEDICO NO 14791',
             'licencia': 'LICENCIA SALUD OCUPACIONAL 460',
-            'fecha': '6 DE JULIO DE 2020'
         }
-
-        logger.info(f"🎨 Renderizando template con {len(recomendaciones_ia)} recomendaciones IA")
-        logger.info(f"📋 Datos de empresa para template:")
-        logger.info(f"  - empresa_nombre: '{empresa_razon_social}'")
-        logger.info(f"  - empresa_nit: '{empresa_nit}'")
-        if recomendaciones_ia:
-            for key, value in recomendaciones_ia.items():
-                logger.info(f"  - {key}: {len(value)} caracteres")
-
         html_rendered = template.render(
             empresa_nombre=empresa_razon_social,
             empresa_nit=empresa_nit,
@@ -11395,16 +10480,15 @@ def generar_pdf_informe():
             fecha_elaboracion=fecha_elaboracion,
             logo_base64=logo_base64,
             info_teorica=info_teorica,
-            stats=estadisticas,
             distribuciones=distribuciones,
-            conclusiones_finales=conclusiones_finales,
+            informe=informe,
+            factores_columnas=[(f[1], f[0]) for f in informe_salud.FACTORES_RIESGO],
+            ruta_fuentes='file://' + os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'fonts', 'figtree'),
+            exposicion_empresa=exposicion_empresa,
+            analisis_medico=analisis_medico,
             medico_firmante=medico_firmante,
             firma_medico_base64=firma_reatiga_base64,
-            recomendaciones_ia=recomendaciones_ia,
-            firma_representante_base64=firma_representante_base64,
-            fecha_custodia_mes=fecha_custodia_mes,
-            fecha_custodia_dia=fecha_custodia_dia,
-            fecha_custodia_anio=fecha_custodia_anio
+            recomendaciones_ia=recomendaciones_ia
         )
 
         # 5. Guardar HTML temporal
@@ -11414,14 +10498,8 @@ def generar_pdf_informe():
 
         logger.info(f"💾 HTML temporal guardado en: {temp_html_path}")
 
-        # También guardar una copia para debug
-        debug_html_path = os.path.join(os.path.dirname(__file__), 'debug_informe.html')
-        with open(debug_html_path, 'w', encoding='utf-8') as f:
-            f.write(html_rendered)
-        logger.info(f"🔍 Copia de debug guardada en: {debug_html_path}")
-
         # 6. Generar PDF con WeasyPrint
-        from weasyprint import HTML, CSS
+        from weasyprint import HTML
 
         pdf_path = temp_html_path.replace('.html', '.pdf')
 
@@ -11430,19 +10508,7 @@ def generar_pdf_informe():
 
             # Generar PDF directamente desde el HTML
             HTML(filename=temp_html_path).write_pdf(
-                pdf_path,
-                stylesheets=[
-                    # CSS adicional para mejorar la impresión
-                    CSS(string='''
-                        @page {
-                            size: A4;
-                            margin: 20mm 15mm 25mm 15mm;
-                        }
-                        body {
-                            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-                        }
-                    ''')
-                ]
+                pdf_path
             )
 
             logger.info(f"✅ PDF generado exitosamente con WeasyPrint: {pdf_path}")
@@ -11483,7 +10549,7 @@ def generar_pdf_informe():
         logger.error(traceback.format_exc())
         return jsonify({
             'success': False,
-            'error': str(e)
+            'error': 'No se pudo generar el PDF. Intenta de nuevo.'
         }), 500
 
 
@@ -11535,221 +10601,64 @@ def call_openai(prompt, max_tokens=1500):
         }
 
 
-def generar_prompt_genero(cod_empresa, porcentaje_masculino, porcentaje_femenino):
-    """Genera prompt para recomendaciones por género"""
-    return f"""Según los porcentajes de población de la empresa {cod_empresa},
-el {porcentaje_masculino:.2f}% son hombres y el {porcentaje_femenino:.2f}% son mujeres.
-Sugiere dos recomendaciones DE UNA FRASE médico-laborales para cada grupo dirigidas a LA EMPRESA. No hagas introducciones."""
+# tipo -> (qué describe la tabla, de dónde salen las filas). Las filas son las MISMAS que publica el PDF, ya sin
+# textos ni cifras que señalen a alguien: el navegador no manda datos.
+TIPOS_RECOMENDACION = {
+    'genero': ('la distribución por sexo', lambda d, i: d['genero']),
+    'edad': ('la distribución por edad', lambda d, i: d['edad']),
+    'estadoCivil': ('la distribución por estado civil', lambda d, i: d['estadoCivil']),
+    'nivelEducativo': ('la distribución por nivel educativo', lambda d, i: d['nivelEducativo']),
+    'hijos': ('la distribución por número de hijos', lambda d, i: d['hijos']),
+    'ciudad': ('la distribución por ciudad de residencia', lambda d, i: d['ciudadResidencia']),
+    'profesion': ('la distribución por profesión u oficio', lambda d, i: d['profesionUOficio']),
+    'encuestaSalud': ('los síntomas y antecedentes que reportan los trabajadores', lambda d, i: i['sintomas'] + i['condiciones']),
+    'diagnosticos': ('los diagnósticos más comunes', lambda d, i: i['diagnosticos']),
+}
 
 
-def generar_prompt_edad(cod_empresa, rangos):
-    """Genera prompt para recomendaciones por edad"""
-    return f"""Según los porcentajes de población de la empresa {cod_empresa},
-hay un {rangos['15-20']:.2f}% de personas entre 15-20 años,
-un {rangos['21-30']:.2f}% entre 21-30 años,
-un {rangos['31-40']:.2f}% entre 31-40 años,
-un {rangos['41-50']:.2f}% entre 41-50 años y
-un {rangos['mayor50']:.2f}% mayores a 50 años.
-Eres médico laboral y estás elaborando el informe de condiciones de salud.
-Sugiere exactamente dos recomendaciones breves (una frase cada una) para cada grupo de edad.
-No incluyas introducciones. No uses markdown."""
+def prompt_recomendacion(tipo, distribuciones, informe):
+    """Texto para la IA, o None si no hay nada publicable en esa sección. No lleva el nombre de la empresa."""
+    titulo, leer = TIPOS_RECOMENDACION[tipo]
+    filas = [f for f in leer(distribuciones, informe) if f['porcentaje'] is not None and not f.get('sinDato')][:15]
+    if not filas:
+        return None
+    tabla = '\n'.join(f"- {f['nombre']}: {f['porcentaje']:.1f}%" for f in filas)
+    cierre = ' Al final agrega un análisis breve de la población.' if tipo in ('encuestaSalud', 'diagnosticos') else ''
+    return (f'En el informe de condiciones de salud de una empresa, {titulo} es:\n{tabla}\n'
+            'Sugiere a LA EMPRESA hasta dos recomendaciones médico-laborales de una frase para los grupos principales.'
+            f'{cierre} No hagas introducciones ni uses markdown. No supongas el tipo de cargos ni inventes cifras, exposiciones '
+            'ni causas laborales que no estén en estos datos. No sugieras contratar, excluir o tratar distinto a nadie por su '
+            'sexo, edad, estado civil, hijos o salud.')
 
 
-def generar_prompt_estado_civil(cod_empresa, porcentajes):
-    """Genera prompt para recomendaciones por estado civil"""
-    return f"""Según los porcentajes de población de la empresa {cod_empresa},
-hay un {porcentajes['soltero']:.2f}% de personas solteras,
-un {porcentajes['casado']:.2f}% casadas,
-un {porcentajes['divorciado']:.2f}% divorciadas,
-un {porcentajes['viudo']:.2f}% viudas y
-un {porcentajes['unionLibre']:.2f}% en unión libre.
-Eres médico laboral y estás elaborando el informe de condiciones de salud.
-Sugiere exactamente a la empresa dos recomendaciones breves (una frase cada una) para cada grupo.
-No incluyas introducciones. No uses markdown."""
-
-
-def generar_prompt_nivel_educativo(cod_empresa, porcentajes):
-    """Genera prompt para recomendaciones por nivel educativo"""
-    return f"""Según los porcentajes de población de la empresa {cod_empresa},
-hay un {porcentajes['primaria']:.2f}% de personas con nivel educativo de Primaria,
-un {porcentajes['secundaria']:.2f}% con nivel de Secundaria,
-un {porcentajes['universitario']:.2f}% con nivel Universitario,
-y un {porcentajes['postgrado']:.2f}% con nivel de Postgrado.
-Eres médico laboral y estás elaborando el informe de condiciones de salud.
-Sugiere exactamente dos recomendaciones breves (una frase cada una) para cada grupo.
-No incluyas introducciones. No uses markdown."""
-
-
-def generar_prompt_hijos(cod_empresa, porcentajes):
-    """Genera prompt para recomendaciones por número de hijos"""
-    return f"""Según los porcentajes de población de la empresa {cod_empresa},
-hay un {porcentajes['sinHijos']:.2f}% de personas sin hijos,
-un {porcentajes['unHijo']:.2f}% con 1 hijo,
-un {porcentajes['dosHijos']:.2f}% con 2 hijos,
-y un {porcentajes['tresOMas']:.2f}% con 3 o más hijos.
-Eres médico laboral y estás elaborando el informe de condiciones de salud.
-Sugiere exactamente dos recomendaciones breves (una frase cada una) para cada grupo.
-No incluyas introducciones. No uses markdown."""
-
-
-def generar_prompt_ciudad(cod_empresa, ciudades):
-    """Genera prompt para recomendaciones por ciudad"""
-    prompt = f"Según los porcentajes de población de la empresa {cod_empresa}, la distribución por ciudad de residencia es:\n"
-    for ciudad in ciudades[:10]:  # Limitar a las 10 principales
-        prompt += f"- {ciudad['nombre']}: {ciudad['porcentaje']:.2f}%\n"
-    prompt += "Sugiere una recomendación médico-laboral para cada grupo dirigidas a LA EMPRESA. No hagas introducciones. No uses markdowns"
-    return prompt
-
-
-def generar_prompt_profesion(cod_empresa, profesiones):
-    """Genera prompt para recomendaciones por profesión"""
-    prompt = f"Según los porcentajes de población de la empresa {cod_empresa}, la distribución por profesión u oficio es:\n"
-    for prof in profesiones[:10]:  # Limitar a las 10 principales
-        prompt += f"- {prof['nombre']}: {prof['porcentaje']:.2f}%\n"
-    prompt += "Sugiere dos recomendaciones DE UNA FRASE médico-laborales para cada grupo dirigidas a LA EMPRESA. No hagas introducciones ni uses markdown"
-    return prompt
-
-
-def generar_prompt_encuesta_salud(cod_empresa, respuestas):
-    """Genera prompt para recomendaciones basadas en encuesta de salud"""
-    prompt = f"Según los resultados de la encuesta de salud en la empresa {cod_empresa}, las respuestas más frecuentes fueron:\n"
-    for resp in respuestas[:15]:  # Limitar a las 15 principales
-        prompt += f"- {resp['nombre']}: {resp['porcentaje']:.2f}%\n"
-    prompt += """Sugiere dos recomendaciones DE UNA FRASE médico-laborales para cada grupo dirigidas a LA EMPRESA. No hagas introducciones ni uses markdown. Al finalizar las recomendaciones provee un análisis de salud de la población basado en la información de la encuesta teniendo en cuenta que es una empresa con cargos administrativos"""
-    return prompt
-
-
-def generar_prompt_diagnosticos(cod_empresa, diagnosticos):
-    """Genera prompt para recomendaciones basadas en diagnósticos"""
-    prompt = f"Según los diagnósticos más comunes en la empresa {cod_empresa}, la distribución es:\n"
-    for dx in diagnosticos[:15]:  # Limitar a los 15 principales
-        prompt += f"- {dx['nombre']}: {dx['porcentaje']:.2f}%\n"
-    prompt += """Explica y sugiere dos recomendaciones DE UNA FRASE médico-laborales para cada grupo dirigidas a LA EMPRESA. No hagas introducciones ni uses markdown. Al finalizar las recomendaciones provee un análisis detallado de salud de la población basado en la información de la encuesta teniendo en cuenta que es una empresa con cargos administrativos"""
-    return prompt
-
-
-@app.route('/api/informe-recomendaciones-ia', methods=['POST', 'OPTIONS'])
+@app.route('/api/informe-recomendaciones-ia', methods=['POST'])
+@informe_acceso.requiere_personal
 def generar_recomendaciones_ia():
-    """
-    Genera recomendaciones de IA para un tipo específico de estadística.
-    Body: { tipo: string, codEmpresa: string, datos: object }
-    Tipos válidos: genero, edad, estadoCivil, nivelEducativo, hijos, ciudad, profesion, encuestaSalud, diagnosticos
-    """
-    if request.method == 'OPTIONS':
-        response = make_response()
-        response.headers['Access-Control-Allow-Origin'] = '*'
-        response.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
-        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
-        return response
-
+    """Recomendaciones de IA para una sección. Body: { tipo, codEmpresa, fechaInicio, fechaFin }."""
     if not openai_client:
-        return jsonify({
-            'success': False,
-            'error': 'OpenAI no está configurado. Configure la variable de entorno OPENAI_API_KEY'
-        }), 503
-
+        return jsonify({'success': False, 'error': 'Las recomendaciones con IA no están configuradas.'}), 503
+    data = request.get_json(silent=True) or {}
+    parametros = _parametros_informe(data)
+    tipo = data.get('tipo')
+    if not parametros or tipo not in TIPOS_RECOMENDACION:
+        return jsonify({'success': False, 'error': 'Revisa la sección, el código de la empresa y las fechas.'}), 400
     try:
-        data = request.get_json()
-        tipo = data.get('tipo')
-        cod_empresa = data.get('codEmpresa', 'N/A')
-        datos = data.get('datos', {})
-
-        if not tipo:
-            return jsonify({
-                'success': False,
-                'error': 'El parámetro "tipo" es requerido'
-            }), 400
-
-        prompt = None
-
-        # Generar el prompt según el tipo de estadística
-        if tipo == 'genero':
-            prompt = generar_prompt_genero(
-                cod_empresa,
-                datos.get('masculino', {}).get('porcentaje', 0),
-                datos.get('femenino', {}).get('porcentaje', 0)
-            )
-        elif tipo == 'edad':
-            rangos = datos.get('rangos', {})
-            prompt = generar_prompt_edad(cod_empresa, {
-                '15-20': rangos.get('15-20', {}).get('porcentaje', 0),
-                '21-30': rangos.get('21-30', {}).get('porcentaje', 0),
-                '31-40': rangos.get('31-40', {}).get('porcentaje', 0),
-                '41-50': rangos.get('41-50', {}).get('porcentaje', 0),
-                'mayor50': rangos.get('mayor50', {}).get('porcentaje', 0)
-            })
-        elif tipo == 'estadoCivil':
-            prompt = generar_prompt_estado_civil(cod_empresa, {
-                'soltero': datos.get('soltero', {}).get('porcentaje', 0),
-                'casado': datos.get('casado', {}).get('porcentaje', 0),
-                'divorciado': datos.get('divorciado', {}).get('porcentaje', 0),
-                'viudo': datos.get('viudo', {}).get('porcentaje', 0),
-                'unionLibre': datos.get('unionLibre', {}).get('porcentaje', 0)
-            })
-        elif tipo == 'nivelEducativo':
-            prompt = generar_prompt_nivel_educativo(cod_empresa, {
-                'primaria': datos.get('primaria', {}).get('porcentaje', 0),
-                'secundaria': datos.get('secundaria', {}).get('porcentaje', 0),
-                'universitario': datos.get('universitario', {}).get('porcentaje', 0),
-                'postgrado': datos.get('postgrado', {}).get('porcentaje', 0)
-            })
-        elif tipo == 'hijos':
-            prompt = generar_prompt_hijos(cod_empresa, {
-                'sinHijos': datos.get('sinHijos', {}).get('porcentaje', 0),
-                'unHijo': datos.get('unHijo', {}).get('porcentaje', 0),
-                'dosHijos': datos.get('dosHijos', {}).get('porcentaje', 0),
-                'tresOMas': datos.get('tresOMas', {}).get('porcentaje', 0)
-            })
-        elif tipo == 'ciudad':
-            # datos puede ser un array directamente o un objeto con propiedad 'ciudades'
-            ciudades = datos if isinstance(datos, list) else datos.get('ciudades', [])
-            prompt = generar_prompt_ciudad(cod_empresa, ciudades)
-        elif tipo == 'profesion':
-            # datos puede ser un array directamente o un objeto con propiedad 'profesiones'
-            profesiones = datos if isinstance(datos, list) else datos.get('profesiones', [])
-            prompt = generar_prompt_profesion(cod_empresa, profesiones)
-        elif tipo == 'encuestaSalud':
-            # datos puede ser un array/objeto directamente o un objeto con propiedad 'respuestas'
-            respuestas = datos if isinstance(datos, (list, dict)) and 'respuestas' not in datos else datos.get('respuestas', datos)
-            prompt = generar_prompt_encuesta_salud(cod_empresa, respuestas)
-        elif tipo == 'diagnosticos':
-            # datos puede ser un array directamente o un objeto con propiedad 'diagnosticos'
-            diagnosticos = datos if isinstance(datos, list) else datos.get('diagnosticos', [])
-            prompt = generar_prompt_diagnosticos(cod_empresa, diagnosticos)
-        else:
-            return jsonify({
-                'success': False,
-                'error': f'Tipo "{tipo}" no válido. Tipos permitidos: genero, edad, estadoCivil, nivelEducativo, hijos, ciudad, profesion, encuestaSalud, diagnosticos'
-            }), 400
-
-        logger.info(f"🤖 Generando recomendación IA para tipo: {tipo}, empresa: {cod_empresa}")
-
-        # Llamar a OpenAI
-        resultado = call_openai(prompt)
-
-        if resultado and resultado.get('success'):
-            response = jsonify({
-                'success': True,
-                'tipo': tipo,
-                'recomendacion': resultado['content'],
-                'usage': resultado.get('usage')
-            })
-        else:
-            response = jsonify({
-                'success': False,
-                'error': resultado.get('error', 'Error desconocido al llamar a OpenAI')
-            })
-
-        response.headers['Access-Control-Allow-Origin'] = '*'
-        return response
-
+        negado = informe_acceso.negar_empresa(parametros[0])
+        if negado:
+            return jsonify({'success': False, 'error': negado}), 403
+        datos, personas, estadisticas, informe = _calcular_informe(*parametros)
+        prompt = prompt_recomendacion(tipo, construir_distribuciones_pdf(estadisticas), informe) if informe['detalle'] else None
+        if not prompt:
+            return jsonify({'success': True, 'tipo': tipo, 'recomendacion': '', 'sinDatos': True})
+        resultado = call_openai(prompt) or {}
+        texto = resultado.get('content') or ''
+        if not resultado.get('success') or informe_salud.nombra_a_alguien(texto, datos['historias']):
+            return jsonify({'success': False, 'error': 'La IA no entregó una recomendación que se pueda usar.'})
+        return jsonify({'success': True, 'tipo': tipo, 'recomendacion': texto})
     except Exception as e:
-        logger.error(f"❌ Error generando recomendaciones IA: {str(e)}")
+        logger.error(f"❌ Error generando recomendaciones IA: {type(e).__name__}")
         traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+        return jsonify({'success': False, 'error': 'No se pudo generar la recomendación. Intenta de nuevo.'}), 500
 
 # ============================================================================
 # SECOP - BÚSQUEDA DE LICITACIONES (datos.gov.co / Socrata)

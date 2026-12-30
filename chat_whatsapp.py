@@ -748,7 +748,10 @@ def twilio_login():
 def twilio_logout():
     """Cerrar sesión del agente"""
     username = session.get('username', 'unknown')
+    informe = session.get('informe_usuario')  # la sesión del informe de condiciones de salud es otra
     session.clear()
+    if informe:
+        session['informe_usuario'] = informe
     logger.info(f"✅ Logout: {username}")
     return jsonify({'success': True})
 

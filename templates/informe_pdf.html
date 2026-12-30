@@ -1,941 +1,365 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <title>Informe de Condiciones de Salud - {{ empresa_nombre }}</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-        /* Colores BSL */
-        :root {
-            --azul: #00668e;
-            --turquesa: #03978f;
-            --verde: #029967;
-            --texto: #1f2937;
-            --texto-suave: #4a5568;
-            --texto-tenue: #718096;
-            --linea: #e2e8f0;
-            --fondo-suave: #f5f8fa;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            color: var(--texto);
-            font-size: 10pt;
-            line-height: 1.55;
-            background: white;
-        }
-
-        p {
-            orphans: 3;
-            widows: 3;
-        }
-
-        @page {
-            size: A4;
-            margin: 22mm 16mm 22mm 16mm;
-
-            @top-left {
-                content: element(header-left);
-                vertical-align: bottom;
-                padding-bottom: 4mm;
-            }
-
-            @top-right {
-                content: element(header-right);
-                vertical-align: bottom;
-                padding-bottom: 4mm;
-            }
-
-            @bottom-left {
-                content: "BSL - Bienestar y Salud Laboral";
-                font-size: 7.5pt;
-                color: #a0aec0;
-                font-family: 'Inter', sans-serif;
-            }
-
-            @bottom-right {
-                content: "Página " counter(page) " de " counter(pages);
-                font-size: 7.5pt;
-                color: #a0aec0;
-                font-family: 'Inter', sans-serif;
-            }
-        }
-
-        /* La portada no lleva encabezado ni pie */
-        @page :first {
-            @top-left { content: none; }
-            @top-right { content: none; }
-            @bottom-left { content: none; }
-            @bottom-right { content: none; }
-        }
-
-        .page-header {
-            position: running(header-left);
-            font-size: 8pt;
-            font-weight: 600;
-            color: var(--azul);
-        }
-
-        .page-header-right {
-            position: running(header-right);
-            font-size: 8pt;
-            color: var(--texto-tenue);
-            text-align: right;
-        }
-
-        .salto {
-            break-before: page;
-        }
-
-        /* ---------- Portada ---------- */
-        .portada {
-            height: 250mm;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-        }
-
-        .portada-logo {
-            width: 150px;
-        }
-
-        .portada-centro {
-            border-left: 6px solid var(--turquesa);
-            padding-left: 22px;
-        }
-
-        .portada-etiqueta {
-            font-size: 10pt;
-            font-weight: 600;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            color: var(--turquesa);
-            margin-bottom: 10px;
-        }
-
-        .portada h1 {
-            color: var(--azul);
-            font-size: 34pt;
-            font-weight: 800;
-            line-height: 1.1;
-            letter-spacing: -0.5px;
-        }
-
-        .portada-empresa {
-            margin-top: 18px;
-            font-size: 18pt;
-            font-weight: 600;
-            color: var(--texto);
-        }
-
-        .portada-nit {
-            margin-top: 4px;
-            font-size: 11pt;
-            color: var(--texto-suave);
-        }
-
-        .portada-datos {
-            display: flex;
-            gap: 14px;
-        }
-
-        .portada-dato {
-            flex: 1;
-            background: var(--fondo-suave);
-            border-radius: 8px;
-            padding: 14px 18px;
-        }
-
-        .portada-dato-label {
-            font-size: 8pt;
-            font-weight: 600;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            color: var(--texto-tenue);
-        }
-
-        .portada-dato-valor {
-            margin-top: 4px;
-            font-size: 11pt;
-            font-weight: 600;
-            color: var(--azul);
-        }
-
-        .portada-pie {
-            font-size: 8.5pt;
-            color: var(--texto-tenue);
-            border-top: 1px solid var(--linea);
-            padding-top: 10px;
-        }
-
-        /* ---------- Títulos ---------- */
-        .section-title {
-            color: var(--azul);
-            font-size: 17pt;
-            font-weight: 700;
-            margin-bottom: 14px;
-            padding-bottom: 8px;
-            border-bottom: 2px solid var(--turquesa);
-            break-after: avoid;
-        }
-
-        .subsection-title {
-            color: var(--azul);
-            font-size: 13pt;
-            font-weight: 700;
-            margin-bottom: 4px;
-            break-after: avoid;
-        }
-
-        .subsection-nota {
-            font-size: 8.5pt;
-            color: var(--texto-tenue);
-            margin-bottom: 10px;
-            break-after: avoid;
-        }
-
-        .bloque {
-            margin-bottom: 26px;
-        }
-
-        .grupo {
-            break-inside: avoid;
-        }
-
-        /* ---------- Contenido teórico ---------- */
-        .marco-general {
-            background: #eef7f3;
-            padding: 18px 20px;
-            border-left: 4px solid var(--verde);
-            border-radius: 0 8px 8px 0;
-            margin-bottom: 26px;
-        }
-
-        .marco-general p {
-            font-size: 10.5pt;
-            line-height: 1.7;
-        }
-
-        .objetivos-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-bottom: 26px;
-        }
-
-        .objetivo-card {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            background: var(--fondo-suave);
-            border-radius: 8px;
-            padding: 12px 14px;
-            break-inside: avoid;
-        }
-
-        .objetivo-numero {
-            font-size: 20pt;
-            font-weight: 800;
-            color: var(--turquesa);
-            line-height: 1;
-            min-width: 34px;
-        }
-
-        .objetivo-texto {
-            font-size: 9.5pt;
-            color: var(--texto-suave);
-            line-height: 1.45;
-        }
-
-        .texto-intro {
-            font-size: 10pt;
-            color: var(--texto-suave);
-            margin-bottom: 14px;
-        }
-
-        .metodologia-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-bottom: 26px;
-        }
-
-        .metodologia-item {
-            background: var(--fondo-suave);
-            padding: 12px 14px;
-            border-radius: 8px;
-            border-top: 3px solid var(--turquesa);
-            break-inside: avoid;
-        }
-
-        .metodologia-item h4 {
-            color: var(--azul);
-            font-size: 10pt;
-            font-weight: 600;
-            margin-bottom: 4px;
-        }
-
-        .metodologia-item p {
-            font-size: 8.8pt;
-            color: var(--texto-suave);
-            line-height: 1.5;
-        }
-
-        ol {
-            margin: 0 0 26px 0;
-            padding-left: 22px;
-        }
-
-        ol li {
-            margin-bottom: 6px;
-            color: var(--texto-suave);
-            font-size: 9.5pt;
-            line-height: 1.5;
-        }
-
-        ol li::marker {
-            color: var(--turquesa);
-            font-weight: 700;
-        }
-
-        .concepto-item {
-            background: var(--fondo-suave);
-            padding: 12px 14px;
-            margin-bottom: 8px;
-            border-radius: 8px;
-            break-inside: avoid;
-        }
-
-        .concepto-badge {
-            display: inline-block;
-            padding: 3px 10px;
-            border-radius: 12px;
-            font-size: 8pt;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            margin-bottom: 6px;
-        }
-
-        .concepto-green { background: #d4f1ef; color: #027a52; }
-        .concepto-yellow { background: #fff3cd; color: #7a5b00; }
-        .concepto-red { background: #f8d7da; color: #8a1c27; }
-        .concepto-orange { background: #ffe5d0; color: #a84900; }
-
-        .concepto-descripcion {
-            font-size: 9.3pt;
-            color: var(--texto-suave);
-        }
-
-        /* ---------- Capítulo de resultados ---------- */
-        .capitulo-header {
-            background: linear-gradient(135deg, var(--azul) 0%, var(--turquesa) 100%);
-            color: white;
-            padding: 22px 26px;
-            border-radius: 10px;
-            margin-bottom: 14px;
-            break-after: avoid;
-        }
-
-        .capitulo-header h2 {
-            font-size: 20pt;
-            font-weight: 800;
-        }
-
-        .capitulo-header p {
-            font-size: 10.5pt;
-            color: rgba(255, 255, 255, 0.9);
-        }
-
-        .aviso-porcentajes {
-            font-size: 9pt;
-            color: var(--texto-suave);
-            background: var(--fondo-suave);
-            border-radius: 8px;
-            padding: 10px 14px;
-            margin-bottom: 26px;
-        }
-
-        /* Tarjetas grandes (género, SVE) */
-        .tarjetas {
-            display: flex;
-            gap: 12px;
-            margin: 8px 0 12px 0;
-        }
-
-        .tarjeta {
-            flex: 1;
-            background: var(--fondo-suave);
-            border-radius: 8px;
-            border-left: 4px solid var(--turquesa);
-            padding: 14px 16px;
-        }
-
-        .tarjeta-valor {
-            font-size: 24pt;
-            font-weight: 800;
-            color: var(--azul);
-            line-height: 1.1;
-        }
-
-        .tarjeta-label {
-            font-size: 9pt;
-            color: var(--texto-tenue);
-            margin-top: 2px;
-        }
-
-        /* Tabla con barra de porcentaje */
-        table.barras {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 9.3pt;
-        }
-
-        table.barras thead th {
-            font-size: 7.5pt;
-            font-weight: 600;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
-            color: var(--texto-tenue);
-            text-align: left;
-            padding: 0 8px 5px 0;
-            border-bottom: 1.5px solid var(--azul);
-        }
-
-        table.barras thead th.col-pct {
-            text-align: right;
-            padding-right: 0;
-            white-space: nowrap;
-        }
-
-        table.barras tbody tr {
-            border-bottom: 1px solid var(--linea);
-            break-inside: avoid;
-        }
-
-        table.barras td {
-            padding: 5px 8px 5px 0;
-            vertical-align: middle;
-        }
-
-        table.barras td.col-nombre {
-            width: 42%;
-            color: var(--texto);
-        }
-
-        table.barras td.col-barra {
-            width: 44%;
-        }
-
-        table.barras td.col-pct {
-            width: 14%;
-            text-align: right;
-            padding-right: 0;
-            font-weight: 700;
-            color: var(--azul);
-            white-space: nowrap;
-        }
-
-        table.barras tr.sin-dato td.col-nombre,
-        table.barras tr.sin-dato td.col-pct {
-            color: var(--texto-tenue);
-            font-weight: 400;
-            font-style: italic;
-        }
-
-        .pista {
-            height: 9px;
-            background: #edf2f7;
-            border-radius: 5px;
-        }
-
-        .relleno {
-            height: 9px;
-            min-width: 2px;
-            border-radius: 5px;
-            background: linear-gradient(90deg, var(--azul) 0%, var(--turquesa) 100%);
-        }
-
-        tr.sin-dato .relleno {
-            background: #cbd5e0;
-        }
-
-        /* Recomendaciones de IA */
-        .recomendacion {
-            margin-top: 12px;
-            padding: 12px 16px;
-            background: #f0faf6;
-            border-left: 4px solid var(--verde);
-            border-radius: 0 8px 8px 0;
-        }
-
-        .recomendacion-titulo {
-            font-size: 8pt;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-            color: var(--verde);
-            margin-bottom: 6px;
-            break-after: avoid;
-        }
-
-        .recomendacion p {
-            font-size: 9.5pt;
-            line-height: 1.6;
-            white-space: pre-line;
-            color: var(--texto);
-        }
-
-        /* Tabla del SVE */
-        table.tabla-simple {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 8.8pt;
-            margin-top: 6px;
-        }
-
-        table.tabla-simple thead th {
-            background: var(--azul);
-            color: white;
-            padding: 6px 8px;
-            text-align: left;
-            font-weight: 600;
-        }
-
-        table.tabla-simple tbody tr {
-            border-bottom: 1px solid var(--linea);
-            break-inside: avoid;
-        }
-
-        table.tabla-simple tbody tr:nth-child(even) {
-            background: var(--fondo-suave);
-        }
-
-        table.tabla-simple td {
-            padding: 5px 8px;
-            color: var(--texto-suave);
-        }
-
-        /* ---------- Conclusiones y firma ---------- */
-        .conclusion {
-            display: flex;
-            gap: 12px;
-            padding: 10px 0;
-            border-bottom: 1px solid var(--linea);
-            break-inside: avoid;
-        }
-
-        .conclusion-numero {
-            min-width: 26px;
-            height: 26px;
-            border-radius: 13px;
-            background: var(--azul);
-            color: white;
-            font-size: 9pt;
-            font-weight: 700;
-            text-align: center;
-            line-height: 26px;
-        }
-
-        .conclusion p {
-            font-size: 9.8pt;
-            line-height: 1.6;
-            text-align: justify;
-        }
-
-        .firma {
-            margin-top: 36px;
-            text-align: center;
-            break-inside: avoid;
-        }
-
-        .firma img {
-            max-width: 190px;
-            height: auto;
-        }
-
-        .firma-linea {
-            border-top: 1.5px solid var(--azul);
-            width: 280px;
-            margin: 4px auto 8px auto;
-        }
-
-        .firma-nombre {
-            font-weight: 700;
-            font-size: 11pt;
-            color: var(--azul);
-        }
-
-        .firma-dato {
-            font-size: 9pt;
-            color: var(--texto-suave);
-        }
-
-        .firma-cargo {
-            font-size: 8.5pt;
-            color: var(--texto-tenue);
-            margin-top: 4px;
-        }
-
-        .firma-fecha {
-            margin-top: 16px;
-            font-size: 9pt;
-            color: var(--texto-suave);
-        }
-
-        /* ---------- Carta de custodia ---------- */
-        .custodia {
-            font-size: 11pt;
-            line-height: 1.8;
-        }
-
-        .custodia-logo {
-            height: 70px;
-            margin-bottom: 36px;
-        }
-    </style>
+<meta charset="UTF-8">
+<title>Informe de Condiciones de Salud - {{ empresa_nombre }}</title>
+<style>
+{% for peso in [400, 500, 600, 700, 800] %}
+@font-face { font-family: Figtree; font-weight: {{ peso }}; src: url('{{ ruta_fuentes }}/Figtree-{{ peso }}.ttf'); }
+{% endfor %}
+/* azul y verde pasan la prueba de daltonismo y de contraste sobre blanco: si se cambian, hay que repetirla */
+:root {
+    --azul: #00668e; --verde: #1ba87e; --noche: #06303f; --tinta: #17303a; --suave: #51666f; --tenue: #5a6e77;
+    --linea: #dfe8ec; --pista: #e4eef2; --papel: #f4f8f9; --palido: #9cc3d2;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: Figtree, sans-serif; color: var(--tinta); font-size: 9.6pt; line-height: 1.5; overflow-wrap: anywhere; }
+p { orphans: 3; widows: 3; }
+.encabezado { position: running(empresa); font: 600 7.6pt Figtree; }
+@page {
+    size: A4; margin: 24mm 16mm 20mm 16mm;
+    @top-left { content: element(empresa); vertical-align: bottom; padding-bottom: 7mm; }
+    @top-right { content: "Informe de condiciones de salud"; font: 400 7.6pt Figtree; color: #5a6e77; vertical-align: bottom; padding-bottom: 7mm; }
+    @bottom-left { content: "BSL · Bienestar y Salud Laboral"; font: 400 7.6pt Figtree; color: #5a6e77; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 600 7.6pt Figtree; color: #17303a; }
+}
+@page portada {
+    margin: 0; background: #06303f;
+    @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; }
+}
+.salto { break-before: page; }
+.junto { break-inside: avoid; }
+
+/* Portada */
+.portada { page: portada; position: relative; height: 297mm; width: 210mm; color: #fff; overflow: hidden; }
+.portada svg { position: absolute; top: 0; left: 0; }
+.portada-logo { position: absolute; top: 20mm; left: 20mm; background: #fff; border-radius: 4mm; padding: 4mm 5mm; }
+.portada-logo img { width: 30mm; display: block; }
+.portada-titulo { position: absolute; left: 20mm; top: 122mm; width: 150mm; }
+.portada-titulo h1 { font-size: 45pt; font-weight: 700; line-height: 1.02; letter-spacing: -1.4pt; }
+.portada-titulo p { font-size: 19pt; font-weight: 500; line-height: 1.25; margin-top: 9mm; color: #a9e3cf; }
+.portada-titulo small { display: block; font-size: 10.5pt; color: #b9cfd7; margin-top: 1.5mm; }
+.portada-datos { position: absolute; left: 20mm; right: 20mm; bottom: 20mm; display: flex; border-top: .6pt solid #3c6473; padding-top: 6mm; }
+.portada-datos div { flex: 1; padding-right: 6mm; }
+.portada-datos span { display: block; font-size: 8.4pt; color: #b9cfd7; }
+.portada-datos strong { font-size: 10.4pt; font-weight: 600; line-height: 1.35; }
+
+/* Títulos */
+h1.seccion { font-size: 18.5pt; font-weight: 700; letter-spacing: -.4pt; line-height: 1.15;
+             color: var(--noche); margin: 0 0 5mm; break-after: avoid; }
+h1.seccion b { display: inline-block; vertical-align: 1mm; width: 9.5mm; height: 9.5mm; border-radius: 3mm; background: var(--noche); color: #fff; font-size: 13pt; font-weight: 600;
+               text-align: center; line-height: 9.2mm; margin-right: 3.5mm; }
+.parte { margin-bottom: 9mm; }
+h2 { font-size: 11.4pt; font-weight: 700; color: var(--noche); line-height: 1.25; break-after: avoid; }
+.nota { font-size: 8.3pt; line-height: 1.4; color: var(--tenue); margin-top: .8mm; break-after: avoid; }
+.entrada { font-size: 10.6pt; line-height: 1.55; color: var(--suave); margin-bottom: 5mm; }
+
+/* Tarjetas */
+.fila { display: table; table-layout: fixed; width: calc(100% + 8mm); margin: 0 -4mm; border-spacing: 4mm 0; margin-bottom: 4mm; break-inside: avoid; }
+.fila > .tarjeta { display: table-cell; vertical-align: top; }
+.fila > .hueco { display: table-cell; }
+.tarjeta { border: .7pt solid var(--linea); border-radius: 3.5mm; padding: 4.5mm 5mm 4mm; margin-bottom: 4mm; break-inside: avoid; }
+
+/* Barras: nombre y cifra arriba, barra debajo */
+.barras { margin-top: 3mm; }
+.barra { margin-bottom: 2.3mm; break-inside: avoid; }
+.barra div.t { display: flex; font-size: 8.8pt; line-height: 1.3; margin-bottom: .9mm; }
+.barra .t span { flex: 1; padding-right: 3mm; }
+.barra .t strong { font-weight: 700; white-space: nowrap; }
+.pista { height: 1.9mm; background: var(--pista); border-radius: 0 1mm 1mm 0; }
+.pista i { display: block; height: 1.9mm; background: var(--azul); border-radius: 0 1mm 1mm 0; }
+.calma .pista i { background: var(--palido); }
+.sin-dato .t { color: var(--tenue); } .sin-dato .t strong { font-weight: 500; } .sin-dato .pista i { background: #bccbd1; }
+.dos { columns: 2; column-gap: 8mm; }
+
+/* Columnas para lo que tiene orden (edad, estrato) */
+table.columnas { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 3mm; }
+.columnas td { text-align: center; vertical-align: bottom; padding: 0 1mm; }
+.columnas .c { height: 34mm; border-bottom: .7pt solid #b9c8cf; }
+.columnas .c strong { display: block; font-size: 8.4pt; font-weight: 700; margin-bottom: .8mm; }
+.columnas .c i { display: block; width: 6.2mm; margin: 0 auto; background: var(--azul); border-radius: 1mm 1mm 0 0; }
+.columnas .c.sin-dato i { background: #bccbd1; } .columnas .c.sin-dato strong { color: var(--tenue); font-weight: 500; }
+.columnas .e td { font-size: 7.6pt; line-height: 1.2; color: var(--suave); vertical-align: top; padding-top: 1.4mm; }
+
+/* Barra partida (sexo) */
+.partida { display: flex; height: 7.4mm; margin: 4mm 0 3mm; }
+.partida div { border-radius: 1mm; margin-right: .6mm; color: #fff; font-size: 9pt; font-weight: 700; line-height: 7.2mm; padding-left: 2.4mm; white-space: nowrap; }
+.partida div:last-child { margin-right: 0; }
+.leyenda { font-size: 8.8pt; color: var(--suave); }
+.leyenda span { margin-right: 5mm; }
+.leyenda i { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: .7mm; margin-right: 1.6mm; }
+
+/* Resumen */
+.cifras { display: table; table-layout: fixed; width: calc(100% + 7mm); margin: 0 -3.5mm 9mm; border-spacing: 3.5mm 0; }
+.cifra { display: table-cell; background: var(--papel); border-radius: 3.5mm; padding: 5mm 4.5mm 4.5mm; }
+.cifra strong { display: block; font-size: 23pt; font-weight: 700; letter-spacing: -.8pt; line-height: 1; color: var(--noche); margin-bottom: 2.4mm; white-space: nowrap; }
+.cifra span { font-size: 8.8pt; line-height: 1.35; color: var(--suave); display: block; }
+.indice a { display: block; text-decoration: none; color: var(--tinta); font-size: 10.4pt; font-weight: 500; padding: 2.3mm 0; border-bottom: .6pt solid var(--linea); }
+.indice b { display: inline-block; width: 9mm; color: var(--azul); font-weight: 700; }
+.indice a::after { content: target-counter(attr(href), page); float: right; font-weight: 600; color: var(--suave); }
+
+/* Tabla por cargo: el tono crece con el porcentaje */
+table.calor { width: calc(100% + 1.4mm); table-layout: fixed; border-collapse: separate; border-spacing: .7mm; font-size: 8.4pt; margin: 2.5mm -0.7mm 0; }
+.calor th { text-align: center; font-size: 7.4pt; font-weight: 600; line-height: 1.25; color: var(--suave); vertical-align: bottom; padding: 1mm; }
+.calor th:first-child, .calor td:first-child { text-align: left; width: 27%; background: none; font-weight: 600; padding-left: 0; }
+.calor td { text-align: center; padding: 1.9mm 1mm; border-radius: 1mm; background: var(--papel); }
+.calor td.vacio { color: var(--tenue); }
+.calor tr { break-inside: avoid; }
+
+/* Textos */
+.aviso { background: #fdf6e7; border-radius: 2.5mm; padding: 3mm 4mm; font-size: 9pt; color: #5b4713; margin: 2.5mm 0 4mm; }
+.dato { font-size: 11.5pt; font-weight: 500; line-height: 1.45; margin-bottom: 4mm; }
+.libre { white-space: pre-line; }
+.reco { background: #eaf6f2; border-radius: 3.5mm; padding: 4mm 5mm; margin-bottom: 4mm; font-size: 9.2pt; }
+.reco h3 { font-size: 9.2pt; font-weight: 700; color: #0b5d45; margin-bottom: 1mm; break-after: avoid; }
+.reco p { white-space: pre-line; }
+.punto { position: relative; padding: 3.2mm 0 3.2mm 6.2mm; border-bottom: .6pt solid var(--linea); break-inside: avoid; font-size: 10.2pt; line-height: 1.5; }
+.punto i { position: absolute; left: 0; top: 4.7mm; width: 2.2mm; height: 2.2mm; border-radius: 1.1mm; background: var(--verde); }
+.accion { position: relative; background: var(--papel); border-radius: 3.5mm; padding: 4mm 5mm 4mm 15mm; margin-bottom: 3mm; break-inside: avoid; }
+.accion b { position: absolute; left: 5mm; top: 4mm; font-size: 15pt; font-weight: 700; line-height: 1.1; color: var(--azul); }
+.accion h3 { font-size: 10pt; font-weight: 700; color: var(--noche); margin-bottom: .8mm; }
+.accion p { font-size: 9.4pt; color: var(--suave); }
+.limites { background: #fdf6e7; border-radius: 3.5mm; padding: 4.5mm 5mm; margin-top: 7mm; break-inside: avoid; font-size: 9pt; color: #5b4713; }
+.limites h2 { color: #5b4713; margin-bottom: 1.5mm; } .limites li { margin: 0 0 1mm 4mm; }
+.concepto { font-size: 9pt; color: var(--suave); }
+.concepto h3 { font-size: 9.6pt; color: var(--tinta); margin-bottom: .6mm; }
+.concepto h3 i { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 1.3mm; margin-right: 2mm; }
+.c-green { background: #1ba87e; } .c-yellow { background: #e0b020; } .c-orange { background: #e08a2e; } .c-gray { background: #8b9ba2; }
+ul.objetivos { list-style: none; columns: 2; column-gap: 8mm; margin-bottom: 8mm; }
+ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padding: 2.2mm 0; font-size: 9.4pt; }
+
+/* Firmas */
+.firma { margin-top: 10mm; break-inside: avoid; break-before: avoid; width: 85mm; font-size: 8.8pt; color: var(--suave); }
+.firma img { width: 44mm; display: block; margin-bottom: 2mm; }
+.firma div { border-top: .9pt solid var(--noche); padding-top: 2mm; }
+.firma strong { display: block; font-size: 10.4pt; color: var(--noche); }
+.carta { font-size: 11pt; line-height: 1.75; }
+.carta img { width: 34mm; margin-bottom: 14mm; }
+</style>
 </head>
 <body>
-{# Porcentaje con un decimal; valores mínimos (>0 y <0.1) se muestran como <0.1% #}
-{% macro pct(valor) -%}
-{%- if valor > 0 and valor < 0.1 -%}&lt;0.1%{%- else -%}{{ '%.1f'|format(valor) }}%{%- endif -%}
+{%- macro pct(v) -%}
+{%- if v > 0 and v < 0.1 -%}&lt; 0,1&nbsp;%{%- else -%}{{ ('%.1f'|format(v))|replace('.', ',') }}&nbsp;%{%- endif -%}
 {%- endmacro %}
+{%- set normales = ['Audición normal', 'Hasta 25 dB en los dos oídos', 'Normal', 'Sin hallazgos', 'En el rango esperado', 'Sin alteración'] %}
 
-{% macro barras(filas, titulo_columna) %}
-<table class="barras">
-    <thead>
-        <tr>
-            <th>{{ titulo_columna }}</th>
-            <th></th>
-            <th class="col-pct">Porcentaje</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for fila in filas %}
-        <tr{% if fila.sinDato %} class="sin-dato"{% endif %}>
-            <td class="col-nombre">{{ fila.nombre }}</td>
-            <td class="col-barra"><div class="pista"><div class="relleno" style="width: {{ [fila.porcentaje, 100]|min }}%;"></div></div></td>
-            <td class="col-pct">{{ pct(fila.porcentaje) }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
+{% macro barras(filas, clase='') %}
+<div class="barras {{ clase }}">
+{% for f in filas %}<div class="barra{% if f.sinDato %} sin-dato{% elif f.nombre in normales %} calma{% endif %}">
+    <div class="t"><span>{{ f.nombre }}</span><strong>{{ pct(f.porcentaje) if f.porcentaje is not none else 'Sin cifra' }}</strong></div>
+    {% if f.porcentaje is not none %}<div class="pista">{% if f.porcentaje > 0 %}<i style="width: {{ [[f.porcentaje, 100]|min, 0.8]|max }}%"></i>{% endif %}</div>{% endif %}
+</div>{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro columnas(filas) %}
+{% set tope = [filas|map(attribute='porcentaje')|max, 1]|max %}
+<table class="columnas">
+    <tr>{% for f in filas %}<td class="c{% if f.sinDato %} sin-dato{% endif %}"><strong>{{ pct(f.porcentaje) }}</strong><i style="height: {{ [f.porcentaje / tope * 27, 0.4]|max }}mm"></i></td>{% endfor %}</tr>
+    <tr class="e">{% for f in filas %}<td>{{ f.nombre|replace(' años', '')|replace('Mayor de 50', 'Más de 50')|replace('Estrato ', '') }}</td>{% endfor %}</tr>
 </table>
 {% endmacro %}
 
-{% macro recomendacion(texto) %}
-{% if texto %}
-<div class="recomendacion">
-    <div class="recomendacion-titulo">Recomendaciones</div>
-    <p>{{ texto }}</p>
-</div>
-{% endif %}
+{% macro sexo(filas) %}
+{% set colores = ['#00668e', '#1ba87e', '#71848c'] %}
+<div class="partida">{% for f in filas if f.porcentaje > 0 %}<div style="width: {{ f.porcentaje }}%; background: {{ colores[filas.index(f)] }}{% if filas.index(f) == 1 %}; color: #06303f{% endif %}{% if f.porcentaje < 16 %}; padding: 0{% endif %}">{{ pct(f.porcentaje) if f.porcentaje >= 16 }}</div>{% endfor %}</div>
+<p class="leyenda">{% for f in filas %}<span><i style="background: {{ colores[loop.index0] }}"></i>{{ f.nombre }}{% if f.porcentaje < 16 %} {{ pct(f.porcentaje) }}{% endif %}</span>{% endfor %}</p>
 {% endmacro %}
 
-    <!-- PORTADA -->
-    <div class="portada">
-        <div>
-            <img src="data:image/png;base64,{{ logo_base64 }}" alt="BSL" class="portada-logo">
-        </div>
+{% macro reco(texto, de) %}{% if texto %}<div class="reco"><h3>Recomendaciones según {{ de }}</h3><p>{{ texto }}</p></div>{% endif %}{% endmacro %}
+{% macro seccion(letra, titulo) %}<h1 class="seccion" id="s-{{ letra }}"><b>{{ letra }}</b>{{ titulo }}</h1>{% endmacro %}
 
-        <div class="portada-centro">
-            <div class="portada-etiqueta">Salud ocupacional</div>
-            <h1>Informe de Condiciones de Salud</h1>
-            <div class="portada-empresa">{{ empresa_nombre }}</div>
-            {% if empresa_nit %}<div class="portada-nit">NIT: {{ empresa_nit }}</div>{% endif %}
-        </div>
+{% macro calor(columnas, valor) %}
+<table class="calor">
+    <thead><tr><th>Cargo u oficio</th>{% for n, _ in columnas %}<th>{{ n }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for c in informe.por_cargo %}<tr><td>{{ c.cargo }}</td>
+        {% for _, k in columnas %}{% set v = c.riesgos.get(k) if valor == 'riesgos' else c[k] %}
+        {% if v is none %}<td class="vacio">—</td>
+        {% elif k == 'poblacion' %}<td>{{ pct(v) }}</td>
+        {% else %}<td style="background: rgba(0, 102, 142, {{ '%.2f'|format(0.08 + [v, 100]|min / 100 * 0.42) }})">{{ pct(v) }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+{% endmacro %}
 
-        <div>
-            <div class="portada-datos">
-                <div class="portada-dato">
-                    <div class="portada-dato-label">Período evaluado</div>
-                    <div class="portada-dato-valor">{{ fecha_inicio_formato }} – {{ fecha_fin_formato }}</div>
-                </div>
-                <div class="portada-dato">
-                    <div class="portada-dato-label">Fecha de elaboración</div>
-                    <div class="portada-dato-valor">{{ fecha_elaboracion }}</div>
-                </div>
-            </div>
-            <div class="portada-pie" style="margin-top: 18px;">
-                BIENESTAR Y SALUD LABORAL S.A.S · NIT 900.844.030-8
-            </div>
-        </div>
+<!-- PORTADA -->
+<div class="portada">
+    <svg width="210mm" height="297mm" viewBox="0 0 210 297" xmlns="http://www.w3.org/2000/svg">
+        <g fill="none" stroke-width="13">
+            <circle cx="210" cy="28" r="34" stroke="#5bae27"/><circle cx="210" cy="28" r="53" stroke="#1ba87e"/>
+            <circle cx="210" cy="28" r="72" stroke="#03978f"/><circle cx="210" cy="28" r="91" stroke="#00668e"/>
+            <circle cx="210" cy="28" r="110" stroke="#0a4458"/>
+        </g>
+    </svg>
+    <div class="portada-logo"><img src="data:image/png;base64,{{ logo_base64 }}" alt="BSL"></div>
+    <div class="portada-titulo">
+        <h1>Informe de condiciones de salud</h1>
+        <p>{{ empresa_nombre }}</p>
+        {% if empresa_nit %}<small>NIT {{ empresa_nit }}</small>{% endif %}
     </div>
-
-    <!-- Encabezados de página (los usa @page) -->
-    <div class="page-header">{{ empresa_nombre }}</div>
-    <div class="page-header-right">Informe de Condiciones de Salud</div>
-
-    <!-- MARCO GENERAL Y OBJETIVOS -->
-    <div class="salto">
-        <h1 class="section-title">Marco General</h1>
-        <div class="marco-general">
-            <p>{{ info_teorica.marcoGeneral.descripcion }}</p>
-        </div>
-
-        <h1 class="section-title">Objetivos del Informe</h1>
-        <div class="objetivos-grid">
-            {% for objetivo in info_teorica.objetivos %}
-            <div class="objetivo-card">
-                <div class="objetivo-numero">{{ objetivo.numero }}</div>
-                <div class="objetivo-texto">{{ objetivo.titulo }}</div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <div class="grupo">
-            <h1 class="section-title">Metodología para Evaluar</h1>
-            <p class="texto-intro">{{ info_teorica.metodologia.descripcion }}</p>
-        </div>
-        <div class="metodologia-grid">
-            {% for prueba in info_teorica.metodologia.pruebas %}
-            <div class="metodologia-item">
-                <h4>{{ prueba.nombre }}</h4>
-                <p>{{ prueba.descripcion }}</p>
-            </div>
-            {% endfor %}
-        </div>
-
-        <div class="grupo">
-            <h1 class="section-title">Información Contenida en Este Informe</h1>
-            <ol>
-                {% for item in info_teorica.contenidoInforme %}
-                <li>{{ item }}</li>
-                {% endfor %}
-            </ol>
-        </div>
-
-        <h1 class="section-title">Descripción de Conceptos Médicos Emitidos</h1>
-        <div class="bloque">
-            {% for concepto in info_teorica.conceptosMedicos %}
-            <div class="concepto-item">
-                <div class="concepto-badge concepto-{{ concepto.color }}">{{ concepto.concepto }}</div>
-                <div class="concepto-descripcion">{{ concepto.descripcion }}</div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <div class="grupo">
-            <h1 class="section-title">Sugerencias Generales a partir del Profesiograma</h1>
-            <ol>
-                {% for sugerencia in info_teorica.sugerenciasGenerales %}
-                <li>{{ sugerencia }}</li>
-                {% endfor %}
-            </ol>
-        </div>
+    <div class="portada-datos">
+        <div><span>Período evaluado</span><strong>{{ fecha_inicio_formato }}<br>al {{ fecha_fin_formato }}</strong></div>
+        <div><span>Fecha de elaboración</span><strong>{{ fecha_elaboracion }}</strong></div>
+        <div><span>Elaborado por</span><strong>Bienestar y Salud Laboral S.A.S<br>NIT 900.844.030-8</strong></div>
     </div>
+</div>
 
-    <!-- CAPÍTULO DE RESULTADOS -->
-    <div class="salto">
-        <div class="capitulo-header">
-            <h2>Capítulo de Resultados</h2>
-            <p>Análisis estadístico de la población trabajadora evaluada</p>
-        </div>
-        <p class="aviso-porcentajes">
-            Los resultados se expresan como porcentaje de los trabajadores evaluados durante el período.
-            «No reporta» corresponde a quienes no diligenciaron ese dato en la historia clínica.
-        </p>
-
-        <!-- GÉNERO -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Género</h2>
-                <div class="tarjetas">
-                    {% for fila in distribuciones.genero if not fila.sinDato %}
-                    <div class="tarjeta">
-                        <div class="tarjeta-valor">{{ pct(fila.porcentaje) }}</div>
-                        <div class="tarjeta-label">{{ fila.nombre }}</div>
-                    </div>
-                    {% endfor %}
-                </div>
-                {{ barras(distribuciones.genero, 'Género') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.genero) }}
-        </div>
-
-        <!-- EDAD -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Edad</h2>
-                {{ barras(distribuciones.edad, 'Rango de edad') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.edad) }}
-        </div>
-
-        <!-- ESTADO CIVIL -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Estado Civil</h2>
-                {{ barras(distribuciones.estadoCivil, 'Estado civil') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.estadoCivil) }}
-        </div>
-
-        <!-- NIVEL EDUCATIVO -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Nivel Educativo</h2>
-                {{ barras(distribuciones.nivelEducativo, 'Nivel educativo') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.nivelEducativo) }}
-        </div>
-
-        <!-- HIJOS -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Número de Hijos</h2>
-                {{ barras(distribuciones.hijos, 'Número de hijos') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.hijos) }}
-        </div>
-
-        <!-- CIUDAD DE RESIDENCIA -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Ciudad de Residencia</h2>
-                {{ barras(distribuciones.ciudadResidencia, 'Ciudad') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.ciudad) }}
-        </div>
-
-        <!-- PROFESIÓN U OFICIO -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Distribución por Profesión u Oficio</h2>
-                <p class="subsection-nota">Profesión u oficio declarado por el trabajador.</p>
-                {{ barras(distribuciones.profesionUOficio, 'Profesión u oficio') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.profesion) }}
-        </div>
-
-        <!-- ENCUESTA DE SALUD -->
-        {% if distribuciones.encuestaSalud %}
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Resultados Encuesta de Salud</h2>
-                <p class="subsection-nota">Porcentaje de trabajadores que reportó cada condición. Una persona puede reportar varias, por eso no suman 100%.</p>
-                {{ barras(distribuciones.encuestaSalud, 'Condición reportada') }}
-            </div>
-            {{ recomendacion(recomendaciones_ia.encuestaSalud) }}
-        </div>
-        {% endif %}
-
-        <!-- DIAGNÓSTICOS -->
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Diagnósticos Principales</h2>
-                <p class="subsection-nota">
-                    El {{ pct(stats.diagnosticos.sinDiagnostico.porcentaje) }} de los trabajadores evaluados no presentó diagnóstico.
-                    {% if distribuciones.diagnosticos %}Se muestran los diagnósticos más frecuentes.{% endif %}
-                </p>
-                {% if distribuciones.diagnosticos %}
-                {{ barras(distribuciones.diagnosticos, 'Diagnóstico') }}
-                {% endif %}
-            </div>
-            {{ recomendacion(recomendaciones_ia.diagnosticos) }}
-        </div>
-
-        <!-- SISTEMA DE VIGILANCIA EPIDEMIOLÓGICA (se omite si nadie entra a ningún sistema) -->
-        {% if distribuciones.sve.values()|sum > 0 %}
-        <div class="bloque">
-            <div class="grupo">
-                <h2 class="subsection-title">Sistema de Vigilancia Epidemiológica (SVE)</h2>
-                <p class="subsection-nota">Porcentaje de trabajadores evaluados que requieren seguimiento en cada sistema.</p>
-                <div class="tarjetas">
-                    {% for sistema, porcentaje in distribuciones.sve.items() %}
-                    <div class="tarjeta">
-                        <div class="tarjeta-valor">{{ pct(porcentaje) }}</div>
-                        <div class="tarjeta-label">SVE {{ sistema }}</div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-
-            {% if stats.sve.pacientes|length > 0 %}
-            <table class="tabla-simple">
-                <thead>
-                    <tr>
-                        <th>Nombres</th>
-                        <th>Documento</th>
-                        <th>Sistema</th>
-                        <th>Diagnóstico</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for paciente in stats.sve.pacientes %}
-                    <tr>
-                        <td>{{ paciente.nombres }}</td>
-                        <td>{{ paciente.documento }}</td>
-                        <td>{{ paciente.sistema }}</td>
-                        <td>{{ paciente.diagnostico }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% endif %}
-        </div>
-        {% endif %}
+<!-- RESUMEN -->
+<div>
+    <div class="encabezado">{{ empresa_nombre }}</div>
+    <h1 class="seccion">Resumen</h1>
+    {% if informe.detalle %}
+    {% set cifras = [] %}
+    {% for f in informe.sintomas if f.porcentaje is not none %}{% if loop.first %}{{ cifras.append((f.porcentaje, 'reporta ' + f.nombre|lower)) or '' }}{% endif %}{% endfor %}
+    {% for f in informe.sve if f.porcentaje is not none %}{% if loop.first %}{{ cifras.append((f.porcentaje, 'tiene hallazgos del grupo ' + f.nombre|lower)) or '' }}{% endif %}{% endfor %}
+    {% if informe.evento_laboral is not none %}{{ cifras.append((informe.evento_laboral, 'declara una enfermedad laboral o un accidente de trabajo')) or '' }}{% endif %}
+    {% if informe.sin_diagnostico is not none %}{{ cifras.append((informe.sin_diagnostico, 'no tiene un diagnóstico registrado')) or '' }}{% endif %}
+    <p class="entrada">Porcentajes de los trabajadores evaluados en el período. En lo que se preguntó en la encuesta, de quienes respondieron.</p>
+    {% if cifras %}<div class="cifras">{% for v, t in cifras %}<div class="cifra"><strong>{{ pct(v) }}</strong><span>{{ t }}</span></div>{% endfor %}</div>{% endif %}
+    {% else %}
+    {% for l in informe.limitaciones %}<p class="aviso">{{ l }}</p>{% endfor %}
+    {% endif %}
+    <div class="indice">
+        <h2 style="margin-bottom: 2mm">Contenido, según el artículo 20 de la Resolución 1843 de 2025</h2>
+        {% for item in info_teorica.contenidoInforme %}{% set letra = 'abcdefgh'[loop.index0] %}
+        <a href="#s-{{ letra if informe.detalle or letra == 'a' else 'b' }}"><b>{{ letra }}</b><span>{{ item }}</span></a>{% endfor %}
     </div>
+    <h2 style="margin: 10mm 0 2.5mm">Objetivos</h2>
+    <ul class="objetivos">{% for o in info_teorica.objetivos %}<li>{{ o.titulo }}</li>{% endfor %}</ul>
+</div>
 
-    <!-- CONCLUSIONES FINALES -->
-    <div class="salto">
-        <div class="capitulo-header">
-            <h2>Conclusiones Generales</h2>
-            <p>Análisis general para el Sistema de Gestión de Seguridad y Salud en el Trabajo</p>
-        </div>
+<!-- SOBRE EL INFORME -->
+<div class="salto">
+    <h1 class="seccion">Sobre este informe</h1>
+    <p class="entrada">{{ info_teorica.marcoGeneral.descripcion }}</p>
+    <h2>Cómo se hizo</h2>
+    <p style="margin: 1.5mm 0 4mm">{{ info_teorica.metodologia.descripcion }}</p>
+    {% for par in info_teorica.metodologia.pruebas|batch(2) %}<div class="fila">{% for p in par %}<div class="tarjeta concepto"><h3>{{ p.nombre }}</h3><p>{{ p.descripcion }}</p></div>{% endfor %}</div>{% endfor %}
+    <h2 style="margin: 7mm 0 3mm">Qué significan los conceptos médicos</h2>
+    {% for par in info_teorica.conceptosMedicos|batch(2) %}<div class="fila">{% for c in par %}<div class="tarjeta concepto"><h3><i class="c-{{ c.color }}"></i>{{ c.concepto }}</h3><p>{{ c.descripcion }}</p></div>{% endfor %}</div>{% endfor %}
+</div>
 
-        {% for conclusion in conclusiones_finales %}
-        <div class="conclusion">
-            <div class="conclusion-numero">{{ loop.index }}</div>
-            <p>{{ conclusion }}</p>
-        </div>
-        {% endfor %}
-
-        <div class="firma">
-            {% if firma_medico_base64 %}
-            <img src="data:image/jpeg;base64,{{ firma_medico_base64 }}" alt="Firma">
-            {% endif %}
-            <div class="firma-linea"></div>
-            <div class="firma-nombre">{{ medico_firmante.nombre }}</div>
-            <div class="firma-dato">{{ medico_firmante.registro }}</div>
-            <div class="firma-dato">{{ medico_firmante.licencia }}</div>
-            <div class="firma-cargo">Médico Especialista en Salud Ocupacional</div>
-            <div class="firma-fecha">Elaborado el {{ fecha_elaboracion }}</div>
-        </div>
+<!-- a) -->
+<div class="salto parte">
+    {{ seccion('a', 'Información sociodemográfica') }}
+    {% if distribuciones %}
+    <p class="nota" style="margin: -2mm 0 4mm">Porcentaje de los trabajadores evaluados. «No reporta» son quienes no diligenciaron el dato. Las categorías con menos de tres personas se unen.</p>
+    <div class="fila">
+        <div class="tarjeta"><h2>Sexo</h2>{{ sexo(distribuciones.genero) }}</div>
+        <div class="tarjeta"><h2>Edad</h2><p class="nota">Años cumplidos</p>{{ columnas(distribuciones.edad) }}</div>
     </div>
-
-    <!-- CARTA DE CUSTODIA DE HISTORIAS CLÍNICAS -->
-    <div class="salto custodia">
-        <img src="data:image/png;base64,{{ logo_base64 }}" alt="BSL" class="custodia-logo">
-
-        <p style="margin-bottom: 30px;">Bogotá, {{ fecha_custodia_mes }} {{ fecha_custodia_dia }} de {{ fecha_custodia_anio }}</p>
-
-        <div style="margin-bottom: 36px; font-weight: 700;">
-            <p>Señores:</p>
-            <p>{{ empresa_nombre }}</p>
-            {% if empresa_nit %}<p>NIT: {{ empresa_nit }}</p>{% endif %}
-        </div>
-
-        <p style="text-align: justify; margin-bottom: 50px;">
-            Por medio de la presente, damos constancia que como prestadores de salud BIENESTAR Y SALUD LABORAL SAS NIT No. 900.844.030-8, tenemos la custodia de historias clínicas en nuestro archivo digital y físico de la empresa en mención, de acuerdo con la Resolución 1843 de abril de 2025.
-        </p>
-
-        <p style="margin-bottom: 30px;">Cordialmente,</p>
-
-        {% if firma_representante_base64 %}
-        <img src="data:image/jpeg;base64,{{ firma_representante_base64 }}" alt="Firma Representante Legal" style="max-width: 230px; height: auto;">
-        {% endif %}
-        <div style="border-top: 1.5px solid var(--texto); width: 320px; margin-bottom: 6px;"></div>
-        <p style="font-weight: 700;">MARIA CLAUDIA REATIGA URREA</p>
-        <p style="font-size: 10pt;">Representante Legal</p>
-        <p style="font-size: 10pt;">BIENESTAR Y SALUD LABORAL S.A.S</p>
+    {{ reco(recomendaciones_ia.genero, 'el sexo') }}{{ reco(recomendaciones_ia.edad, 'la edad') }}
+    <div class="fila">
+        <div class="tarjeta"><h2>Estado civil</h2>{{ barras(distribuciones.estadoCivil) }}</div>
+        <div class="tarjeta"><h2>Nivel educativo</h2>{{ barras(distribuciones.nivelEducativo) }}</div>
     </div>
+    {{ reco(recomendaciones_ia.estadoCivil, 'el estado civil') }}{{ reco(recomendaciones_ia.nivelEducativo, 'el nivel educativo') }}
+    <div class="fila">
+        <div class="tarjeta"><h2>Número de hijos</h2>{{ barras(distribuciones.hijos) }}</div>
+        <div class="tarjeta"><h2>Estrato socioeconómico</h2>
+            {% if informe.estrato %}{{ columnas(informe.estrato) }}{% else %}<p class="aviso">El estrato no se preguntó en las evaluaciones de este período.</p>{% endif %}</div>
+    </div>
+    {{ reco(recomendaciones_ia.hijos, 'el número de hijos') }}
+    <div class="fila">
+        <div class="tarjeta"><h2>Ciudad de residencia</h2>{{ barras(distribuciones.ciudadResidencia) }}</div>
+        {% if informe.hogar %}<div class="tarjeta"><h2>Personas en el hogar</h2><p class="nota">Incluido el trabajador</p>{{ barras(informe.hogar) }}</div>{% endif %}
+    </div>
+    {{ reco(recomendaciones_ia.ciudad, 'la ciudad') }}
+    <div class="tarjeta"><h2>Profesión u oficio</h2><p class="nota">Declarado por el trabajador</p>{{ barras(distribuciones.profesionUOficio, 'dos') }}</div>
+    {{ reco(recomendaciones_ia.profesion, 'la profesión u oficio') }}
+    {% else %}<p class="aviso">Se evaluaron muy pocas personas para publicar estos datos sin identificarlas.</p>{% endif %}
+</div>
 
+{% if not informe.detalle %}
+<div class="parte">
+    {{ seccion('b', 'Exposición, síntomas, pruebas y diagnósticos (b a h)') }}
+    {% for l in informe.limitaciones %}<p class="aviso">{{ l }}</p>{% endfor %}
+</div>
+{% else %}
+<!-- b) -->
+<div class="parte">
+    {{ seccion('b', 'Antecedentes de exposición laboral') }}
+    <p class="dato">{{ informe.evento_texto }}</p>
+    {% if informe.hay_antecedentes %}
+    <div class="tarjeta"><h2>Factores de riesgo en trabajos anteriores</h2>
+        <p class="nota">Respondió el {{ pct(informe.antecedentes_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.antecedentes, 'dos') }}</div>
+    {% else %}<p class="aviso">Los factores de riesgo de trabajos anteriores no se registraron de forma tabulable en este período.</p>{% endif %}
+</div>
+
+<!-- c) -->
+<div class="parte">
+    {{ seccion('c', 'Exposición laboral actual, por cargo u oficio') }}
+    <p class="nota" style="margin: -2mm 0 4mm">En las tablas por cargo, «—» significa menos de 3 casos, pocas respuestas o una cifra reservada para no identificar a nadie. Un tono más oscuro indica un porcentaje mayor.</p>
+    {% if informe.hay_exposicion %}
+    <div class="tarjeta"><h2>Lo que manifiestan los trabajadores</h2>
+        <p class="nota">Respondió el {{ pct(informe.exposicion_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.exposicion, 'dos') }}</div>
+    <div class="tarjeta"><h2>Riesgos que señala cada cargo</h2>{{ calor(factores_columnas, 'riesgos') }}</div>
+    {% else %}<p class="aviso">Los factores de riesgo del cargo actual no se registraron de forma tabulable en este período.</p>{% endif %}
+    {% if exposicion_empresa %}<div class="tarjeta"><h2>Exposición informada por la empresa</h2><p class="nota">Matriz de peligros o perfiles de cargo</p><p class="libre" style="margin-top: 2mm">{{ exposicion_empresa }}</p></div>{% endif %}
+    <div class="tarjeta"><h2>Síntomas por cargo</h2><p class="nota">Sobre quienes respondieron cada pregunta</p>
+        {{ calor([('Parte de la población', 'poblacion'), ('Dolor de espalda u hormigueos', 'sintoma_osteo'), ('Molestia por ruido', 'sintoma_ruido'), ('Problemas de sueño', 'sintoma_sueno')], '') }}</div>
+    <div class="tarjeta"><h2>Hallazgos objetivos por cargo</h2><p class="nota">Diagnósticos del médico y pruebas alteradas, sobre quienes tienen resultado</p>
+        {{ calor([('Audiometría alterada', 'audio'), ('Visión alterada', 'visual'), ('Diagnóstico osteomuscular', 'dx_osteo'), ('Con algún diagnóstico', 'dx')], '') }}</div>
+</div>
+
+<!-- d) -->
+<div class="parte">
+    {{ seccion('d', 'Sintomatología reportada') }}
+    <p class="nota" style="margin: -2mm 0 4mm">Una persona puede reportar varias condiciones, por eso no suman 100 %.</p>
+    {% if informe.sintomas %}<div class="tarjeta"><h2>Síntomas</h2>{{ barras(informe.sintomas, 'dos') }}</div>
+    {% else %}<p class="aviso">No hay respuestas suficientes sobre síntomas, o ningún trabajador los reportó.</p>{% endif %}
+    {% if informe.condiciones %}<div class="tarjeta"><h2>Antecedentes de salud y hábitos</h2>{{ barras(informe.condiciones, 'dos') }}</div>{% endif %}
+    {{ reco(recomendaciones_ia.encuestaSalud, 'la encuesta de salud') }}
+</div>
+
+<!-- e) -->
+<div class="parte">
+    {{ seccion('e', 'Resultados generales de las pruebas') }}
+    {% for par in informe.pruebas|batch(2) %}<div class="fila">{% for p in par %}<div class="tarjeta"><h2>{{ p.nombre }}</h2>
+        <p class="nota">Con resultado: {{ pct(p.cobertura) }} de los evaluados</p>
+        {% if p.filas %}{{ barras(p.filas) }}{% else %}<p class="aviso">El resultado no se publica porque permitiría identificar a las personas.</p>{% endif %}
+        {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}</div>{% endfor %}{% if par|length == 1 %}<div class="hueco"></div>{% endif %}</div>
+    {% else %}<p class="aviso">No hay pruebas complementarias con resultados suficientes para publicarlos sin identificar a las personas.</p>{% endfor %}
+</div>
+
+<!-- f) -->
+<div class="parte">
+    <div{% if informe.diagnosticos|length + informe.sve|length < 18 %} class="junto"{% endif %}>
+    {{ seccion('f', 'Diagnósticos identificados') }}
+    <p class="dato">{% if informe.sin_diagnostico is not none %}El {{ pct(informe.sin_diagnostico) }} de los trabajadores evaluados no tiene un diagnóstico registrado.
+        {% else %}La proporción de trabajadores con diagnóstico no se publica porque permitiría identificarlos.{% endif %}</p>
+    {% if informe.diagnosticos or informe.sve %}<div class="fila">
+        {% if informe.diagnosticos %}<div class="tarjeta"><h2>Diagnósticos</h2><p class="nota">Registrados por el médico</p>{{ barras(informe.diagnosticos) }}</div>{% endif %}
+        {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}</div>{% endif %}
+    </div>{% endif %}
+    </div>
+    {{ reco(recomendaciones_ia.diagnosticos, 'los diagnósticos') }}
+</div>
+
+<!-- g) y h) -->
+<div class="salto parte">
+    {{ seccion('g', 'Análisis de los hallazgos') }}
+    {% if analisis_medico %}<p class="libre" style="margin-bottom: 3mm">{{ analisis_medico }}</p>{% endif %}
+    {% for a in informe.analisis %}<div class="punto"><i></i><p>{{ a }}</p></div>{% endfor %}
+</div>
+{{ seccion('h', 'Recomendaciones') }}
+{% for r in informe.recomendaciones %}<div class="accion"><b>{{ loop.index }}</b><div><h3>{{ r.motivo }}</h3><p>{{ r.texto }}</p></div></div>{% endfor %}
+{% if informe.limitaciones %}<div class="limites"><h2>Alcance y limitaciones de la información</h2><ul>{% for l in informe.limitaciones %}<li>{{ l }}</li>{% endfor %}</ul></div>{% endif %}
+{% endif %}
+
+<div class="firma">
+    {% if firma_medico_base64 %}<img src="data:image/jpeg;base64,{{ firma_medico_base64 }}" alt="Firma">{% endif %}
+    <div><strong>{{ medico_firmante.nombre }}</strong>Médico especialista en salud ocupacional<br>{{ medico_firmante.registro }}<br>{{ medico_firmante.licencia }}<br>Elaborado el {{ fecha_elaboracion }}</div>
+</div>
+
+<!-- CARTA DE CUSTODIA -->
+<div class="salto carta">
+    <img src="data:image/png;base64,{{ logo_base64 }}" alt="BSL">
+    <p style="margin-bottom: 9mm">Bogotá, {{ fecha_elaboracion }}</p>
+    <p style="margin-bottom: 9mm">Señores<br><strong>{{ empresa_nombre }}</strong>{% if empresa_nit %}<br>NIT {{ empresa_nit }}{% endif %}</p>
+    <p style="margin-bottom: 12mm">Por medio de la presente, damos constancia que como prestadores de salud BIENESTAR Y SALUD LABORAL SAS NIT No. 900.844.030-8, tenemos la custodia de historias clínicas en nuestro archivo digital y físico de la empresa en mención, de acuerdo con la Resolución 1843 de abril de 2025.</p>
+    <p>Cordialmente,</p>
+    {# Se firma a mano: no hay una imagen de la firma de la representante legal #}
+    <div style="height: 26mm"></div>
+    <div style="border-top: .9pt solid #06303f; width: 85mm; padding-top: 2mm; line-height: 1.5"><strong>MARIA CLAUDIA REATIGA URREA</strong><br>Representante legal<br>Bienestar y Salud Laboral S.A.S</div>
+</div>
 </body>
 </html>
