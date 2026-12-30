@@ -314,10 +314,11 @@
             }
             const evaluaciones = () => {
                 const t = calor(['Tipo', 'Parte de los exámenes', 'Asistencia'], n.evaluaciones.map(f => [f.nombre, f.porcentaje, f.asistencia]));
+                t.querySelector('table').style.minWidth = '0';
                 t.querySelectorAll('td').forEach(td => { td.style.background = ''; });
                 return t;
             };
-            poner('vistaEvaluaciones', ...(n.evaluaciones.length ? [tarjeta('Exámenes realizados', 'Asistencia: a cuántos de los citados se les hizo.', evaluaciones(), '', 'evaluaciones')] : []),
+            poner('vistaEvaluaciones', ...(n.evaluaciones.length ? [tarjeta('Exámenes realizados', 'Asistencia: a cuántas de las personas citadas se les hizo.', evaluaciones(), '', 'evaluaciones')] : []),
                 tarjeta('Conceptos médicos', 'El de la evaluación más reciente de cada trabajador.', barras(n.conceptos), '', 'conceptos'));
             poner('vistaEstrato', n.hay_estrato ? barras(n.estrato) : aviso('No hay datos del estrato en este período.'), ...(n.estrato_nota ? [elemento('p', n.estrato_nota, 'nota')] : []));
             poner('vistaMapas', ...n.mapas.map(m => tarjeta(`Dónde viven en ${m.ciudad}, por ${m.etiqueta}`,
@@ -350,7 +351,7 @@
             poner('vistaPruebas', ...(n.pruebas.length ? n.pruebas.map(prueba) : [aviso('No hay pruebas con resultados suficientes.')]));
             poner('vistaPsicologicas', ...n.psicologicas.map(prueba));
             poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos), '', 'diagnosticos'), tarjeta('Vigilancia por sistema', '', barras(n.sve), '', 'sve'),
-                ...(n.por_vigilar.length ? [tarjeta('Prevención por sistema', 'Refieren síntomas, antecedentes o hábitos del sistema y no están contados en «Vigilancia por sistema». De quienes respondieron la encuesta.', barras(n.por_vigilar), '', 'porVigilar')] : []));
+                ...(n.por_vigilar.length ? [tarjeta('Prevención por sistema', 'Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta.', barras(n.por_vigilar), '', 'porVigilar')] : []));
             poner('vistaAnalisis', ...n.analisis.map(x => elemento('p', x)), elemento('h4', 'Recomendaciones'),
                 ...n.recomendaciones.map(x => { const p = elemento('p'); p.append(elemento('strong', `${x.motivo}. `), x.texto); return p; }),
                 ...n.limitaciones.map(aviso));

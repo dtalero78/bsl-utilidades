@@ -273,7 +273,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 {% if informe.detalle %}<div class="parte" style="margin-top: 11mm">
     <h1 class="seccion" id="evaluaciones">Evaluaciones y conceptos médicos</h1>
     <div class="fila">
-        {% if informe.evaluaciones %}<div class="tarjeta"><h2>Exámenes realizados</h2><p class="nota">Asistencia: a cuántos de los citados se les hizo</p>
+        {% if informe.evaluaciones %}<div class="tarjeta"><h2>Exámenes realizados</h2><p class="nota">Asistencia: a cuántas de las personas citadas se les hizo</p>
             <table class="calor"><thead><tr><th style="width: 44%">Tipo</th><th>Parte de los exámenes</th><th>Asistencia</th></tr></thead>
             <tbody>{% for f in informe.evaluaciones %}<tr><td>{{ f.nombre }}</td><td>{{ pct(f.porcentaje) }}</td><td>{{ pct(f.asistencia) }}</td></tr>{% endfor %}</tbody></table>{{ reco('evaluaciones') }}</div>{% endif %}
         <div class="tarjeta"><h2>Conceptos médicos</h2><p class="nota">El de la evaluación más reciente de cada trabajador</p>{{ barras(informe.conceptos) }}{{ reco('conceptos') }}</div>
@@ -370,7 +370,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
         {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}{{ reco('sve') }}</div>{% endif %}
     </div>{% else %}<p class="aviso">No hay diagnósticos para presentar en este período.</p>{% endif %}
     </div>
-    {% if informe.por_vigilar %}<div class="tarjeta"><h2>Prevención por sistema</h2><p class="nota">Refieren síntomas, antecedentes o hábitos del sistema y no están contados en «Vigilancia por sistema». De quienes respondieron la encuesta.</p>{{ barras(informe.por_vigilar, 'dos') }}{{ reco('porVigilar') }}</div>{% endif %}
+    {% if informe.por_vigilar %}<div class="tarjeta"><h2>Prevención por sistema</h2><p class="nota">Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta.</p>{{ barras(informe.por_vigilar, 'dos') }}{{ reco('porVigilar') }}</div>{% endif %}
 </div>
 
 <!-- g) y h) -->

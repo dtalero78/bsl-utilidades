@@ -657,13 +657,14 @@ def test_la_ia_no_niega_diagnosticos(texto, mal):
     ('APTO PARA EL CARGO CON RESTRICCIONES MÉDICO-LABORALES TEMPORALES.', 'con'), ('NO APTO', 'incompatible'),
     ('PRESENTA RESTRICCIONES MÉDICO-LABORALES ACTUALMENTE INCOMPATIBLES CON LAS EXIGENCIAS DEL CARGO EVALUADO.', 'incompatible'),
     ('CONCEPTO PENDIENTE POR VALORACIÓN MÉDICA COMPLEMENTARIA.', 'aplazado'), ('NO PRESENTA DETERIORO FÍSICO POR ACTIVIDAD LABORAL', 'deterioro'), ('PRESENTA DETERIORO', 'otro'),
-    ('REINTEGRO SATISFACTORIO CON RECOMENDACIONES', 'con'), ('', None), (None, None)])
+    ('REINTEGRO SATISFACTORIO CON RECOMENDACIONES', 'con'), ('NO ES APTO', 'incompatible'), ('APLAZADA', 'aplazado'),
+    ('APTO SIN RESTRICCIONES NI RECOMENDACIONES', 'sin'), ('APTO PARA EL CARGO RECOMENDACIONES MÉDICO-LABORALES.', 'con'), ('', None), (None, None)])
 def test_grupo_concepto(texto, grupo):
     assert S.grupo_concepto(texto) == grupo
 
 
 @pytest.mark.parametrize('texto,tipo', [
-    ('PRE INGRESO', 'Ingreso'), ('INGRESO TRABAJO EN ALTURAS', 'Ingreso'), ('PERIÓDICO', 'Periódico'), ('PERIDODICO', 'Periódico'), ('RETIRO', 'Egreso'),
+    ('PRE INGRESO', 'Ingreso'), ('EXAMEN DE INGRESO', 'Ingreso'), ('POST - INCAPACIDAD', 'Posincapacidad'), ('INGRESO TRABAJO EN ALTURAS', 'Ingreso'), ('PERIÓDICO', 'Periódico'), ('PERIDODICO', 'Periódico'), ('RETIRO', 'Egreso'),
     ('POST-INCAPACIDAD', 'Posincapacidad'), ('POST INCAPACIDAD', 'Posincapacidad'), ('POSINCAPACIDAD', 'Posincapacidad'),
     ('SEGUMIENTO', 'Seguimiento y recomendaciones'), ('REUBICACION', 'Seguimiento y recomendaciones'), ('', 'Otros exámenes'), ('VIDEOCONSULTA', 'Otros exámenes')])
 def test_tipo_examen(texto, tipo):
@@ -676,23 +677,47 @@ def test_evaluaciones_y_asistencia():
     hs.append(historia(0, _id='otra', tipoExamen='PERIODICO', atendido='PENDIENTE'))  # la misma persona, reprogramada
     hs += [historia(200 + i, tipoExamen='INGRESO') for i in range(5)] + [historia(300 + i, tipoExamen='POST-INCAPACIDAD') for i in range(2)]
     filas = S.evaluaciones(hs, hoy='2026-06-01')
-    # Posincapacidad (2 personas) no se nombra: arrastra al grupo más pequeño
-    assert [f['nombre'] for f in filas] == ['Periódico', 'Otros exámenes'] and filas[0]['asistencia'] == 75
+    # Posincapacidad (2 personas) no se nombra
+    assert [f['nombre'] for f in filas] == ['Periódico', 'Ingreso', 'Otros exámenes'] and filas[0]['asistencia'] == 75
     assert sum(f['porcentaje'] for f in filas) == pytest.approx(100)
     assert S.evaluaciones([]) == []
 
 
-def _refieren(n, si, dx):
-    """n personas; las primeras `si` refieren molestia por ruido y las primeras `dx` tienen hipoacusia."""
-    hs = [historia(i, mdDx1='HIPOACUSIA H919' if i < dx else '') for i in range(n)]
-    return S.construir_informe(armar(hs, [form(i, ruido_jaqueca='SI' if i < si else 'NO') for i in range(n)]))['por_vigilar']
+def test_por_vigilar_no_depende_de_los_diagnosticos():
+    def refieren(n, si, dx, **k):
+        hs = [historia(i, mdDx1='HIPOACUSIA H919' if i < dx else '') for i in range(n)]
+        return S.construir_informe(armar(hs, [form(i, ruido_jaqueca='SI' if i < si else 'NO', fuma='SI' if i < 10 else 'NO', **k) for i in range(n)]))['por_vigilar']
+    assert refieren(40, 20, 0) == refieren(40, 20, 1) == refieren(40, 20, 20)
+    assert [(f['nombre'], f['porcentaje']) for f in refieren(40, 20, 8)] == [('Auditivo', 50), ('Respiratorio', 25), ('Otros sistemas', None)]
+    assert all(f['id'] != 'auditivo' for f in refieren(40, 40, 3) + refieren(40, 39, 9) + refieren(40, 2, 0))
 
 
-def test_por_vigilar_no_deja_deducir_diagnosticos():
-    assert [(f['nombre'], f['porcentaje']) for f in _refieren(40, 20, 8)] == [('Auditivo', 30), ('Otros sistemas', None)]
-    # Igual a la tabla de síntomas: diría que ninguno de ellos tiene diagnóstico; o que lo tienen 1 o 2
-    assert _refieren(40, 20, 0) == _refieren(40, 20, 1) == _refieren(40, 20, 2) == []
-    assert _refieren(40, 20, 18) == _refieren(40, 20, 20) == []
+def test_por_vigilar_no_delata_una_pregunta_reservada():
+    # 10 fuman y otra persona tiene enfermedad pulmonar: el total no puede ser 11
+    fs = [form(i, fuma='SI' if i < 10 else 'NO', enfermedad_pulmonar='SI' if i == 10 else 'NO') for i in range(40)]
+    r = S.construir_informe(armar([historia(i) for i in range(40)], fs))
+    assert next(f for f in r['por_vigilar'] if f['id'] == 'respiratorio')['porcentaje'] == 25
+
+
+def test_ninguno_no_se_distingue_de_uno_o_dos():
+    def familiares(infartos):
+        fs = [form(i, familia_hipertension='SI' if i < 9 else 'NO', familia_diabetes='SI' if i < 8 else 'NO', familia_cancer='SI' if i < 7 else 'NO',
+                   familia_infartos='SI' if i < infartos else 'NO') for i in range(20)]
+        return S.construir_informe(armar([historia(i) for i in range(20)], fs))['familiares']
+    assert familiares(0) == familiares(1) == familiares(2) and familiares(0)[-1]['porcentaje'] is None
+
+
+@pytest.mark.parametrize('dx', ['EMBARAZO CONFIRMADO Z321', 'EMBARAZO DE ALTO RIESGO', 'HIPERTENSION GESTACIONAL O13X', 'ENFERMEDAD POR VIH B24X',
+                                'INFECCION ASINTOMATICA POR VIH Z21X', 'TUMOR MALIGNO DE LA MAMA C509', 'CÁNCER DE TIROIDES'])
+def test_diagnosticos_que_no_se_nombran_al_empleador(dx):
+    r = S.construir_informe(armar([historia(i, mdDx1=dx if i < 8 else 'LUMBAGO M545' if i < 14 else '') for i in range(20)]))
+    assert [f['porcentaje'] for f in r['diagnosticos']] == [30, None] and r['diagnosticos'][1]['nombre'] == 'Otros diagnósticos'
+    assert not re.search('embaraz|gestac|vih|malign|cáncer', repr({k: v for k, v in r.items() if k != 'familiares'}).lower())
+
+
+def test_conceptos_no_arrastran_al_mayoritario():
+    hs = [historia(i, mdConceptoFinal='APTO' if i < 38 else 'APTO CON RECOMENDACIONES') for i in range(40)]
+    assert S.construir_informe(armar(hs))['conceptos'] == [{'nombre': 'Apto sin restricciones', 'porcentaje': 95}, {'nombre': 'Otros conceptos', 'porcentaje': 5}]
 
 
 def test_el_no_de_relleno_de_wix_no_es_respuesta():
@@ -709,7 +734,7 @@ def test_habitos_y_familiares():
     r = S.construir_informe(armar([historia(i) for i in range(20)], fs))
     assert [h['id'] for h in r['habitos']] == ['ejercicio']  # todos respondieron «Nunca» al licor: no se publica
     assert r['habitos'][0]['filas'] == [{'nombre': 'Ocasionalmente', 'porcentaje': 50}, {'nombre': 'Más de 2 días a la semana', 'porcentaje': 50}]
-    assert r['familiares'] == [{'nombre': 'Diabetes', 'porcentaje': 25}]
+    assert r['familiares'] == [{'nombre': 'Diabetes', 'porcentaje': 25}]  # las otras no se preguntaron
     assert not re.search('embaraz|genétic|infeccios|cáncer', repr(r).lower())
 
 

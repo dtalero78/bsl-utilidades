@@ -79,7 +79,7 @@ _NO_ESTABAN_EN_WIX = {
     'condicion_medica', 'presion_alta', 'enfermedad_pulmonar', 'enfermedad_higado', 'hepatitis', 'enfermedad_autoinmune',
     'cirugia_programada', 'alergias', 'medicamentos', 'ruido_jaqueca', 'enfermedad_osteomuscular', 'enfermedades_laborales',
     'trastorno_psicologico', 'sintomas_psicologicos', 'fuma'}
-# Lo que el trabajador refiere de cada sistema (los «casos blanco» de vigilancia-sistemas.js de la plataforma)
+# Lo que el trabajador refiere de cada sistema (las preguntas de vigilancia-sistemas.js de la plataforma)
 PREGUNTAS_SISTEMA = {
     'osteomuscular': ('dolor_espalda', 'hormigueos', 'enfermedad_osteomuscular'),
     'mental': ('trastorno_psicologico', 'sintomas_psicologicos', 'problemas_sueno'),
@@ -118,6 +118,9 @@ NOMBRE_SISTEMA = {s[0]: s[1] for s in SISTEMAS}
 # Un «examen de salud», un «adulto sano» o un «visión normal» no es un diagnóstico
 _Z_EXAMEN = re.compile(r'\bZ ?(0\d|1[0-3])\.?\d{0,2}\b')
 _OTRO_CODIGO = re.compile(r'\b[A-Y] ?\d{2}\.?\d{0,2}\b')
+# No se nombran ante el empleador aunque los tengan varios: embarazo, VIH (art. 21) y cáncer. Van en «Otros diagnósticos»
+_DX_SENSIBLE = re.compile(r'\bO ?\d{2}|\bZ ?(21|3[2-9])|\bB ?2[0-4]|\bC ?\d{2}|EMBARAZ|GESTA(NTE|CION)|PUERPER|ABORTO|\bVIH\b|\bSIDA\b|INMUNODEFICIENCIA|'
+                          r'CANCER|TUMOR MALIGN|CARCINOMA|LEUCEMIA|LINFOMA|MELANOMA|SARCOMA|MIELOMA')
 _NO_ES_DX = re.compile(r'ADULTO SANO|PACIENTE SANO|^SANO$|SIN HALLAZGOS|^NINGUN|^NO APLICA')
 _NORMAL = re.compile(r'\bNORMAL(ES)?\b')
 _ENFERMEDAD = re.compile(r'(ITIS|OSIS|OPIA|ISMO|ALGIA|ACUSIA|PATIA|EMIA|OMETROPIA|SINDROME|TRASTORNO|HIPERTENSION|DIABETES|SOBREPESO|OBESIDAD|\bASMA|'
@@ -716,10 +719,9 @@ def _reportan(personas, preguntas, otros):
         con = [p['form'] for p in personas if _contesto(p['form'], c)]
         if len(con) >= MINIMO_GRUPO:
             conteos.append((et, sum(1 for f in con if es_si(f.get(c))), len(con)))
-    filas, resto = _publicar_casos(conteos, otros)
-    if resto:
-        filas.append({'nombre': resto, 'porcentaje': None})
-    return filas
+    filas, _ = _publicar_casos(conteos, otros)
+    # También si nadie lo refirió: con pocas opciones, distinguir «ninguno» de «1 o 2» nombra lo que se reservó
+    return filas + ([{'nombre': otros, 'porcentaje': None}] if len(filas) < len(conteos) else [])
 
 
 def _distribucion(valores, etiquetas, total):
@@ -745,28 +747,28 @@ def grupo_concepto(valor):
     c = plano(valor).rstrip('. ')
     if not c:
         return None
-    if re.search(r'\bNO (APTO|ELEGIBLE)', c) or 'INCOMPATIBLE' in c:
+    if re.search(r'\bNO (ES )?(APT[OA]|ELEGIBLE)', c) or 'INCOMPATIBLE' in c:
         return 'incompatible'
-    if 'PENDIENTE' in c or 'APLAZADO' in c:
+    if 'PENDIENTE' in c or 'APLAZAD' in c:
         return 'aplazado'
     if 'DETERIORO' in c:  # no habla de la aptitud para el cargo: es el de egreso y de algunos periódicos
         return 'deterioro' if c.startswith('NO PRESENTA DETERIORO') else 'otro'
-    if any(x in c and f'SIN {x}' not in c for x in ('RESTRICCION', 'RECOMENDACION')) or 'AJUSTES RAZONABLES' in c:
+    if re.search('RESTRICCION|RECOMENDACION', re.sub(r'\b(SIN|NI|NO PRESENTA|NO REQUIERE) (RESTRICCION|RECOMENDACION)', '', c)) or 'AJUSTES RAZONABLES' in c:
         return 'con'
     return 'sin' if re.match(r'(APT[OA]|ELEGIBLE|PUEDE|EXAMEN PERIODICO\. PUEDE)\b', c) else 'otro'
 
 
 def tipo_examen(valor):
     t = plano(valor)
-    for patron, nombre in ((r'POST? ?-?INCAPACIDAD', 'Posincapacidad'), (r'EGRESO|RETIRO', 'Egreso'), (r'PERI\w*DIC', 'Periódico'),
-                           (r'^(PRE ?-?)?INGRESO', 'Ingreso'), (r'RECOMENDACION|SEGU?I?MIENTO|REUBICACI|RESTRICCION', 'Seguimiento y recomendaciones')):
+    for patron, nombre in ((r'POST?\W*INCAPACIDAD', 'Posincapacidad'), (r'EGRESO|RETIRO', 'Egreso'), (r'PER\w*DIC', 'Periódico'),
+                           (r'INGRESO|PREOCUPACIONAL', 'Ingreso'), (r'RECOMENDACION|SEGU?I?MIENTO|REUBICACI|RESTRICCION', 'Seguimiento y recomendaciones')):
         if re.search(patron, t):
             return nombre
     return 'Otros exámenes'
 
 
 def evaluaciones(historias, hoy=None):
-    """Por tipo de examen: qué parte de los realizados es y a cuántos de los citados se les hizo. No es un dato de salud,
+    """Por tipo de examen: qué parte de los realizados es y a cuántas de las personas citadas se les hizo. No es un dato de salud,
     pero los tipos con menos de MINIMO_GRUPO personas van juntos. Lo que está citado para después no cuenta como falta."""
     hoy = hoy or datetime.now(timezone(timedelta(hours=-5))).strftime('%Y-%m-%d')
     grupos = {}
@@ -778,18 +780,25 @@ def evaluaciones(historias, hoy=None):
             continue
         persona = re.sub(r'[^A-Z0-9]', '', plano(h.get('numeroId'))) or f"_{h.get('_id')}"
         gente = grupos.setdefault(tipo_examen(h.get('tipoExamen')), {})
-        gente[persona] = gente.get(persona, False) or hecho
+        gente[persona] = gente.get(persona, 0) + hecho
     otros = grupos.pop('Otros exámenes', {})
-    otros = {('Otros exámenes', p): x for p, x in otros.items()}
     for nombre in [n for n, g in grupos.items() if len(g) < MINIMO_GRUPO]:
         otros.update({(nombre, p): x for p, x in grupos.pop(nombre).items()})
-    if otros and len(otros) < MINIMO_GRUPO and grupos:
-        nombre = min(grupos, key=lambda n: (len(grupos[n]), n))
-        otros.update({(nombre, p): x for p, x in grupos.pop(nombre).items()})
-    filas = [(n, len(g), sum(g.values())) for n, g in grupos.items()] + ([('Otros exámenes', len(otros), sum(otros.values()))] if otros else [])
-    hechos = sum(f[2] for f in filas)
-    return [{'nombre': n, 'porcentaje': pct(si, hechos), 'asistencia': pct(si, citados)}
-            for n, citados, si in sorted(filas, key=lambda f: (f[0] == 'Otros exámenes', -f[2], f[0]))]
+    if otros:
+        grupos['Otros exámenes'] = otros
+    hechos = sum(sum(g.values()) for g in grupos.values())
+    return [{'nombre': n, 'porcentaje': pct(sum(g.values()), hechos), 'asistencia': pct(sum(1 for x in g.values() if x), len(g))}
+            for n, g in sorted(grupos.items(), key=lambda g: (g[0] == 'Otros exámenes', -sum(g[1].values()), g[0]))]
+
+
+def conceptos_medicos(personas):
+    """La empresa recibe el concepto de cada trabajador, así que no es reservado; aun así, los de 1 o 2 van juntos."""
+    conteos = [(et, sum(1 for p in personas if p['concepto'] == k)) for k, et in CONCEPTOS]
+    grandes = [(et, c) for et, c in conteos if c >= MINIMO_CASOS and et != 'Otro concepto']
+    falta = sum(1 for p in personas if p['concepto'] is None)
+    otros = len(personas) - falta - sum(c for _, c in grandes)
+    filas = [{'nombre': et, 'porcentaje': pct(c, len(personas))} for et, c in grandes + ([('Otros conceptos', otros)] if otros else [])]
+    return filas + ([{'nombre': 'Sin concepto registrado', 'porcentaje': pct(falta, len(personas)), 'sinDato': True}] if falta else [])
 
 
 def _frecuencia(valor):
@@ -815,18 +824,13 @@ def habitos(personas):
     return salida
 
 
-def por_vigilar(personas, sistemas):
-    """Quienes refieren algo de un sistema y no están ya en «Vigilancia por sistema»: a ellos se dirige la prevención.
-    `sistemas`: los de cada persona. Si casi todos los que refieren algo están (o no están) en vigilancia, no se publica:
-    comparando con la tabla de síntomas se sabría quién tiene un diagnóstico, o que nadie lo tiene."""
+def por_vigilar(personas):
+    """Por sistema, quiénes refieren algún síntoma, antecedente o hábito. No se cruza con los diagnósticos: la resta diría
+    quiénes no tienen uno. Solo suma preguntas con cifra publicable, para que el total no delate una que se reservó."""
     filas, ocultos = [], False
     for sid, columnas in PREGUNTAS_SISTEMA.items():
-        con = [(p, s) for p, s in zip(personas, sistemas) if any(_contesto(p['form'], c) for c in columnas)]
-        if len(con) < MINIMO_GRUPO:
-            continue
-        refieren = [s for p, s in con if any(es_si(p['form'].get(c)) for c in columnas)]
-        casos = sum(1 for s in refieren if sid not in s)
-        valor = celda(casos, len(con)) if len(refieren) - casos >= MINIMO_CASOS else None
+        visibles = [c for c in columnas if _pct_si(personas, c)]
+        valor = _pct_si(personas, *visibles) if visibles else None
         if valor:
             filas.append({'id': sid, 'nombre': NOMBRE_SISTEMA[sid], 'porcentaje': valor})
         else:
@@ -926,10 +930,7 @@ def construir_informe(personas, historias=()):
             'permitirían identificarlos (Resolución 1843 de 2025, art. 20).']}
 
     r['evaluaciones'] = evaluaciones(historias)
-    r['conceptos'] = _distribucion([p['concepto'] for p in personas], CONCEPTOS, total)
-    for f in r['conceptos']:
-        if f.get('sinDato'):
-            f['nombre'] = 'Sin concepto registrado'
+    r['conceptos'] = conceptos_medicos(personas)
     con_origen = [_estrato(p['form']) for p in personas]
     estratos = [e for e, _ in con_origen]
     r['hay_estrato'] = any(estratos)
@@ -972,27 +973,29 @@ def construir_informe(personas, historias=()):
     r['psicologicas'] = resultados_psicologicos(personas)
 
     # f) diagnósticos
-    conteo, nombres = {}, {}
+    conteo, nombres, sensibles = {}, {}, False
     for p in personas:
         for dx in p['dx']:
+            if _DX_SENSIBLE.search(plano(dx)):
+                sensibles = True
+                continue
             conteo[plano(dx)] = conteo.get(plano(dx), 0) + 1
             nombres.setdefault(plano(dx), dx.capitalize() if not re.search(r'\d', dx) else dx)
     filas, resto = _publicar_casos([(nombres[k], c, total) for k, c in conteo.items()], 'Otros diagnósticos')
     r['diagnosticos'] = filas[:15]
-    if len(filas) > 15:
+    if len(filas) > 15 or sensibles:
         resto = 'Otros diagnósticos'
     if resto:
         r['diagnosticos'].append({'nombre': resto, 'porcentaje': None})
 
     # Vigilancia: diagnóstico del médico o, en visual y auditivo, prueba alterada
-    casos, sistemas = {sid: 0 for sid, _, _ in SISTEMAS}, []
+    casos = {sid: 0 for sid, _, _ in SISTEMAS}
     for p in personas:
         mios = {s for dx in p['dx'] for s in sistemas_de(dx)}
         if p['audio'] in ('leve', 'moderada'):
             mios.add('auditivo')
         if p['visual'] == 'alterada':
             mios.add('visual')
-        sistemas.append(mios)
         for s in mios:
             casos[s] += 1
     # Los sistemas de 1 o 2 personas van juntos y sin nombrarlos: decir «Salud mental: agrupado» ya las señala
@@ -1000,7 +1003,7 @@ def construir_informe(personas, historias=()):
     filas, resto = _publicar_casos([(NOMBRE_SISTEMA[s], c, total) for s, c in casos.items()], 'Otros sistemas')
     r['sve'] = [{'id': ids[f['nombre']], **f} for f in filas] + ([{'id': None, 'nombre': resto, 'porcentaje': None}] if resto else [])
 
-    r['por_vigilar'] = por_vigilar(personas, sistemas)
+    r['por_vigilar'] = por_vigilar(personas)
 
     r['encuesta_cobertura'] = pct(sum(1 for p in con_form if any(_contesto(p['form'], c) for c, _ in SINTOMAS)), total)
     r['limitaciones'] = _limitaciones(r)
@@ -1062,7 +1065,7 @@ def _analisis(r):
         a.append('Hay diagnósticos o pruebas alteradas cuya frecuencia no se publica porque permitiría identificar a las personas.')
     seguir = [f for f in r['por_vigilar'] if f['porcentaje'] is not None and f['porcentaje'] >= PREVALENCIA_RELEVANTE][:2]
     if seguir:
-        a.append('Hay trabajadores que refieren síntomas o antecedentes y conviene incluir en la prevención, antes de que se conviertan en casos de vigilancia: ' +
+        a.append('Hay trabajadores que refieren síntomas o antecedentes y conviene dirigir a ellos la prevención: ' +
                  ' y '.join(f"{f['nombre'].lower()} ({fmt(f['porcentaje'])} de quienes respondieron)" for f in seguir) + '.')
     a += _analisis_psicologico(r)
     a.append('Estos resultados describen asociaciones en la población evaluada; no establecen el origen laboral de ninguna condición.')
@@ -1124,7 +1127,7 @@ def _recomendaciones(r):
         any(f['porcentaje'] is None for p in r['psicologicas'] for f in p['filas']) or any(not p['filas'] for p in r['psicologicas'])
     if reservadas:
         salida.append({'motivo': 'Hay cifras reservadas',
-                       'texto': 'Algunos hallazgos no se publican para no identificar a las personas. Definir con el médico de la IPS las '
+                       'texto': 'Algunas cifras no se publican: son de muy pocas personas o de ninguna, o permitirían identificar a alguien. Definir con el médico de la IPS las '
                                 'actividades de prevención y vigilancia que correspondan, y mantener las evaluaciones periódicas.'})
     if not salida:
         salida.append({'motivo': 'Sin hallazgos predominantes',
@@ -1200,7 +1203,7 @@ def graficos(distribuciones, r):
         agregar(p['id'], f"el resultado del tamizaje psicológico «{p['nombre']}» (no es un diagnóstico)", p['filas'])
     agregar('diagnosticos', 'los diagnósticos más comunes', r['diagnosticos'])
     agregar('sve', 'los trabajadores con hallazgos por sistema en vigilancia', r['sve'])
-    agregar('porVigilar', 'los trabajadores que refieren síntomas o antecedentes de un sistema y conviene incluir en la prevención', r['por_vigilar'])
+    agregar('porVigilar', 'los trabajadores que refieren síntomas o antecedentes de cada sistema, a quienes conviene dirigir la prevención', r['por_vigilar'])
     return salida
 
 
