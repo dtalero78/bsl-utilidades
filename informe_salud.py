@@ -15,8 +15,12 @@ personales o individualizados. Toda cifra que sale de aquí pasa por una de esta
 
 Si un dato no se recogió, el informe lo dice. Nunca se rellena con un supuesto.
 """
+import json
+import os
 import re
 import unicodedata
+
+from adc_scoring import ANSIEDAD_ITEMS, CONGRUENCIA_ITEMS, DEPRESION_ITEMS, calcular_perfil_adc
 
 MINIMO_GRUPO = 5   # personas: por debajo no se publica el detalle de salud de un grupo
 MINIMO_CASOS = 3   # personas: por debajo una condición va en «Otros»
@@ -146,7 +150,7 @@ def celda(casos, total, todos=False):
         return None
     if casos == total:
         return 100 if todos else None
-    if 0 < total - casos < MINIMO_CASOS:
+    if not todos and total - casos < MINIMO_CASOS:
         return None
     return pct(casos, total)
 
@@ -190,6 +194,18 @@ def nombra_a_alguien(texto, historias):
                 if a != n and ((n, a) in pares or (a, n) in pares):
                     return f'{n} {a}'.title()
     return None
+
+
+_SIN_DX = re.compile(
+    r"\bNO (TIENEN?|PRESENTAN?|REGISTRAN?|REPORTAN?|CUENTAN? CON|HAY)\b[^.;:]{0,30}\b(DIAGNOSTICOS?|ENFERMEDAD(ES)?)\b|"
+    r"\b(CARECEN?|LIBRES?) DE\b[^.;:]{0,20}\b(DIAGNOSTICOS?|ENFERMEDAD(ES)?)\b|"
+    r"\b(TRABAJADOR(ES|AS?)?|PERSONAS?|EMPLEAD[OA]S?|EVALUAD[OA]S?|POBLACION|MAYORIA|QUIENES (ESTAN )?) ?SIN (NINGUN )?(DIAGNOSTICOS?|ENFERMEDAD(ES)?)\b|"
+    r"\b(ESTAN?|SON|ES|SE ENCUENTRAN?) (COMPLETAMENTE |MAYORMENTE |EN GENERAL )?SAN[OA]S?\b")
+
+
+def niega_diagnosticos(texto):
+    """La IA no puede afirmar que alguien no tiene diagnósticos o está sano (Daniel, 30-dic-2026: «esto no se puede decir»)."""
+    return any(_SIN_DX.search(plano(linea)) for linea in str(texto or '').splitlines())
 
 
 def texto_publicable(texto, cantidad):
@@ -272,7 +288,7 @@ def riesgos_de(valor):
 
 # ---------------------------------------------------------------- pruebas
 
-SIN_ALTERACION = {'normal', 'conservado'}
+SIN_ALTERACION = {'normal', 'conservado', 'baja'}
 
 def _numero(valor):
     m = re.search(r'\d+(?:[.,]\d+)?', str(valor if valor is not None else ''))
@@ -347,43 +363,130 @@ def imc_de(historia, formulario):
     return None
 
 
+# Dimensiones del SCL-90-R con la clave que guarda la plataforma
+SCL90 = [
+    ('SOM', 'Somatización (malestar físico)'), ('OBS', 'Obsesivo-compulsivo'), ('SI', 'Sensibilidad interpersonal'),
+    ('DEP', 'Depresión'), ('ANS', 'Ansiedad'), ('HOS', 'Hostilidad'), ('FOB', 'Ansiedad fóbica'),
+    ('PAR', 'Ideación paranoide'), ('PSIC', 'Psicoticismo'),
+]
+RESERVADO = 'Menos de tres personas con puntaje alto, o una cifra reservada para no identificar a nadie.'
+SCL90_ESPERADO = 15  # %: alto es pasar el percentil 85, así que hasta ahí es lo que se espera en cualquier población
+# La congruencia ocupacional no se publica: la calificación cuenta una pregunta que el cuestionario no hace (cooc37)
+AREAS_CONGRUENCIA = [('Familia', 'familia', 'Familia'), ('Relaciones', 'relacion', 'Relaciones con los demás'),
+                     ('Autocuidado', 'autocuidado', 'Cuidado de sí mismo')]
+
+
+def perfil_scl90(fila):
+    """{dimensión: 'BAJO' | 'MEDIO' | 'ALTO'} o None si no quedó calificada."""
+    if (fila.get('sin_responder') or 0) > 9:  # la plataforma cuenta como «nada» lo que no se contestó
+        return None
+    v = fila.get('interpretacion')
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return None
+    if not isinstance(v, dict) or any(plano(v.get(d)) not in ('BAJO', 'MEDIO', 'ALTO') for d, _ in SCL90):
+        return None
+    return {d: plano(v[d]) for d, _ in SCL90}
+
+
+def perfil_adc(fila):
+    """Ansiedad, depresión y congruencia desde las respuestas, con los mismos cortes del certificado individual
+    (calcular-ansiedad.js y calcular-depresion.js de la plataforma). Una escala a medio contestar no se califica."""
+    def completa(*grupos):
+        return sum(1 for items in grupos for p, _ in items if not _contesto(fila, p)) <= 2
+    p, salida = calcular_perfil_adc(fila), {}
+    if completa(*ANSIEDAD_ITEMS.values()):
+        puntaje = p['ansiedad']['general']['estandarizado']
+        tope = 17 if plano(fila.get('cod_empresa')) == 'SITEL' else 13
+        salida['ansiedad'] = 'alta' if puntaje > tope else 'normal' if puntaje >= 8 else 'baja'
+    if completa(*DEPRESION_ITEMS.values()):
+        salida['depresion'] = 'alta' if p['depresion']['general']['estandarizado'] > 17 else 'normal'
+    if completa(*(CONGRUENCIA_ITEMS[f'{c}_{x}'] for _, c, _ in AREAS_CONGRUENCIA for x in ('valoracion', 'conducta'))):
+        salida['congruencia'] = {a: p['congruencia']['areas'][a]['congruencia'] in ('ALTO', 'MUY ALTO') for a, _, _ in AREAS_CONGRUENCIA}
+    return salida or None
+
+
+def resultados_psicologicos(personas):
+    """SCL-90 y cuestionario de ansiedad, depresión y congruencia, de quienes los presentaron. Son tamizajes: el texto nunca
+    los llama diagnósticos ni dice «apto» o «no apto». Que nadie tenga un puntaje alto se dice igual que cuando lo tienen 1 o 2:
+    si fueran textos distintos, el segundo confirmaría que hay alguien."""
+    total, salida = len(personas), []
+    adc = [p['adc'] or {} for p in personas]
+    for campo, nombre, etiquetas, nota in (
+            ('ansiedad', 'Ansiedad', [('baja', 'Puntaje bajo'), ('normal', 'Puntaje en el rango normal'), ('alta', 'Puntaje alto')],
+             'Cuestionario de tamizaje. Un puntaje alto no es un diagnóstico: indica que conviene una valoración por psicología.'),
+            ('depresion', 'Depresión', [('normal', 'Sin indicios en el cuestionario'), ('alta', 'Puntaje alto')],
+             'Cuestionario de tamizaje. Un puntaje alto no es un diagnóstico: indica que conviene una valoración por psicología.')):
+        prueba = _prueba(campo, nombre, [a.get(campo) for a in adc], etiquetas, total, nota)
+        if prueba:
+            if not any(f['nombre'] == 'Puntaje alto' for f in prueba['filas']):
+                prueba['filas'] = []
+            salida.append({**prueba, 'vacio': RESERVADO})
+    con = [a['congruencia'] for a in adc if a.get('congruencia')]
+    if len(con) >= MINIMO_GRUPO:
+        filas = [{'nombre': et, 'porcentaje': celda(sum(1 for c in con if c[a]), len(con)) or None} for a, _, et in AREAS_CONGRUENCIA]  # el 0 señala a todos
+        salida.append({
+            'id': 'congruencia', 'nombre': 'Congruencia alta entre lo que valora y lo que hace', 'cobertura': pct(len(con), total),
+            'filas': filas if any(f['porcentaje'] is not None for f in filas) else [],
+            'nota': 'Compara la importancia que la persona da a cada área de su vida con lo que hace en ella. Un porcentaje mayor es más favorable.'})
+    con = [p['scl90'] for p in personas if p['scl90']]
+    if len(con) >= MINIMO_GRUPO:
+        filas, _ = _publicar_casos([(et, sum(1 for s in con if s[d] == 'ALTO'), len(con)) for d, et in SCL90], '')
+        salida.append({
+            'id': 'scl90', 'nombre': 'SCL-90: puntaje alto por dimensión', 'cobertura': pct(len(con), total),
+            'filas': filas + ([{'nombre': 'Otras dimensiones', 'porcentaje': None}] if 0 < len(filas) < len(SCL90) else []),
+            'vacio': RESERVADO,
+            'nota': 'Inventario de síntomas de los últimos días. «Alto» es superar el percentil 85 de la tabla de referencia para Colombia, según '
+                    'el sexo; en una población cualquiera se espera hasta un 15 %. Los nombres de las dimensiones no son diagnósticos.'})
+    return salida
+
+
+def _prueba(clave, nombre, valores, etiquetas, total, nota=''):
+    """Una prueba con su cobertura y sus resultados, o None si la tienen menos de MINIMO_GRUPO."""
+    validos = [v for v in valores if v is not None]
+    if len(validos) < MINIMO_GRUPO:
+        return None
+    conteos = [(k, et, sum(1 for v in validos if v == k)) for k, et in etiquetas]
+    alterados = sum(c for k, _, c in conteos if k not in SIN_ALTERACION)
+    # Si solo 1 o 2 están alterados, si solo 1 o 2 no lo están o si lo están todos, la tabla los señalaría
+    if alterados and celda(alterados, len(validos)) is None:
+        filas = []
+    else:
+        sanos = [(et, c) for k, et, c in conteos if k in SIN_ALTERACION]
+        filas = particion(sanos, len(validos), 'Sin alteración') if alterados else [
+            {'nombre': et, 'porcentaje': pct(c, len(validos))} for et, c in sanos if c]
+        filas += particion([(et, c) for k, et, c in conteos if k not in SIN_ALTERACION], len(validos), 'Con alteración (agrupado)')
+    return {'id': clave, 'nombre': nombre, 'cobertura': pct(len(validos), total), 'nota': nota, 'filas': filas}
+
+
 def resultados_pruebas(personas):
     """Literal e): por cada prueba, qué parte de los evaluados se la hizo y cómo salió. Solo con MINIMO_GRUPO o más."""
     total = len(personas)
     pruebas = []
 
-    def agregar(nombre, valores, etiquetas, nota=''):
-        validos = [v for v in valores if v is not None]
-        if len(validos) < MINIMO_GRUPO:
-            return
-        conteos = [(k, et, sum(1 for v in validos if v == k)) for k, et in etiquetas]
-        alterados = sum(c for k, _, c in conteos if k not in SIN_ALTERACION)
-        # Si solo 1 o 2 están alterados, si solo 1 o 2 no lo están o si lo están todos, la tabla los señalaría
-        if alterados and celda(alterados, len(validos)) is None:
-            filas = []
-        else:
-            sanos = [(et, c) for k, et, c in conteos if k in SIN_ALTERACION]
-            filas = particion(sanos, len(validos), 'Sin alteración') if alterados else [
-                {'nombre': et, 'porcentaje': pct(c, len(validos))} for et, c in sanos if c]
-            filas += particion([(et, c) for k, et, c in conteos if k not in SIN_ALTERACION], len(validos), 'Con alteración (agrupado)')
-        pruebas.append({'nombre': nombre, 'cobertura': pct(len(validos), total), 'nota': nota, 'filas': filas})
+    def agregar(clave, nombre, valores, etiquetas, nota=''):
+        prueba = _prueba(clave, nombre, valores, etiquetas, total, nota)
+        if prueba:
+            pruebas.append(prueba)
 
-    agregar('Audiometría', [p['audio'] for p in personas], [
+    agregar('audiometria', 'Audiometría', [p['audio'] for p in personas], [
         ('normal', 'Audición normal'), ('leve', 'Disminución leve'), ('moderada', 'Disminución moderada o mayor')],
         'Se clasifica por el oído más comprometido, con el diagnóstico escrito o, sin él, con el promedio de 500 a 3000 Hz. '
         'El tamizaje no reemplaza la audiometría clínica.')
-    agregar('Audiometría: frecuencias agudas (4000 y 6000 Hz)', [p['agudos'] for p in personas], [
+    agregar('agudos', 'Audiometría: frecuencias agudas (4000 y 6000 Hz)', [p['agudos'] for p in personas], [
         ('conservado', 'Hasta 25 dB en los dos oídos'), ('elevado', 'Más de 25 dB en algún oído')],
         'Es donde suele comenzar el daño por ruido. Describe el trazado: no es un diagnóstico ni establece su causa.')
-    agregar('Evaluación visual', [p['visual'] for p in personas], [
+    agregar('visual', 'Evaluación visual', [p['visual'] for p in personas], [
         ('normal', 'Normal'), ('corregida', 'Alteración con corrección adecuada'),
         ('alterada', 'Alteración sin corregir o que requiere revisión')])
-    agregar('Evaluación de la voz', [p['voz'] for p in personas], [
+    agregar('voz', 'Evaluación de la voz', [p['voz'] for p in personas], [
         ('normal', 'Sin hallazgos'), ('alterada', 'Con hallazgos')])
 
     def rango_imc(v):
         return None if v is None else 'bajo' if v < 18.5 else 'normal' if v < 25 else 'sobrepeso' if v < 30 else 'obesidad'
-    agregar('Índice de masa corporal', [rango_imc(p['imc']) for p in personas], [
+    agregar('imc', 'Índice de masa corporal', [rango_imc(p['imc']) for p in personas], [
         ('bajo', 'Bajo peso'), ('normal', 'Normal'), ('sobrepeso', 'Sobrepeso'), ('obesidad', 'Obesidad')],
         'Con el peso y la talla del examen o, si no se midieron, los que declaró el trabajador.')
 
@@ -396,7 +499,7 @@ def resultados_pruebas(personas):
         for p in personas:
             v = next((n for n in (_numero(l.get(campo)) for l in p['labs']) if n), None)
             valores.append(None if v is None else 'normal' if normal(v) else 'alterada')
-        agregar(nombre, valores, [('normal', 'En el rango esperado'), ('alterada', 'Fuera del rango esperado')])
+        agregar(campo, nombre, valores, [('normal', 'En el rango esperado'), ('alterada', 'Fuera del rango esperado')])
     return pruebas
 
 
@@ -531,7 +634,7 @@ def exposicion_por_cargo(personas):
 
 # ---------------------------------------------------------------- informe
 
-def preparar_personas(historias, formularios, audios, visuales, voces, laboratorios):
+def preparar_personas(historias, formularios, audios, visuales, voces, laboratorios, scl90=(), adc=()):
     """Una ficha por persona, uniendo todo por el id de la orden."""
     def por_orden(filas, columna='orden_id'):
         indice = {}
@@ -539,7 +642,7 @@ def preparar_personas(historias, formularios, audios, visuales, voces, laborator
             indice.setdefault(f.get(columna), []).append(f)
         return indice
     forms, aud, vis = por_orden(formularios, 'wix_id'), por_orden(audios), por_orden(visuales)
-    voz, lab = por_orden(voces), por_orden(laboratorios)
+    voz, lab, scl, psi = por_orden(voces), por_orden(laboratorios), por_orden(scl90), por_orden(adc)
 
     def primero(filas, clasificar):
         return next((c for c in map(clasificar, filas) if c), None)
@@ -556,6 +659,7 @@ def preparar_personas(historias, formularios, audios, visuales, voces, laborator
             'agudos': primero(aud.get(oid, []), caida_agudos),
             'visual': primero(vis.get(oid, []), clasificar_visual),
             'voz': primero(voz.get(oid, []), clasificar_voz),
+            'scl90': primero(scl.get(oid, []), perfil_scl90), 'adc': primero(psi.get(oid, []), perfil_adc),
             'labs': lab.get(oid, []), 'imc': imc_de(h, form),
         })
     return personas
@@ -602,6 +706,80 @@ def _hogar(form):
     return None if n is None else 'solo' if n <= 1 else '2-3' if n <= 3 else '4-5' if n <= 5 else '6+'
 
 
+def _estrato(form):
+    """(estrato, si es estimado). Manda lo que respondió el trabajador; si falta, el estrato oficial de la manzana
+    de su dirección, que deduce la plataforma (formularios.estrato_deducido: solo Bogotá y Medellín)."""
+    for campo in ('estrato', 'estrato_deducido'):
+        e = str(form.get(campo) or '').strip()
+        if e in {'1', '2', '3', '4', '5', '6'}:
+            return e, campo == 'estrato_deducido'
+    return '', False
+
+
+_ZONAS = None
+_SIN_ZONA = 'Zona sin nombre'  # dos polígonos de Medellín no lo traen
+
+
+def mapas_de_residencia(personas, maximo=2):
+    """Mapa de calor de las localidades o comunas donde viven, de las ciudades con más evaluados ubicados por su
+    dirección. Las zonas con 1 o 2 personas se ven igual que las vacías y van juntas en «Otras localidades»."""
+    global _ZONAS
+    if _ZONAS is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mapa_zonas.json'), encoding='utf-8') as f:
+            _ZONAS = json.load(f)
+    por_ciudad = {}
+    for p in personas:
+        ciudad = p['form'].get('zona_ciudad')
+        if ciudad in _ZONAS:
+            zona = str(p['form'].get('localidad') or '').strip()
+            conteo = por_ciudad.setdefault(ciudad, {})
+            conteo[zona] = conteo.get(zona, 0) + 1
+    salida = []
+    for ciudad, conteo in sorted(por_ciudad.items(), key=lambda c: (-sum(c[1].values()), c[0])):
+        total, c = sum(conteo.values()), _ZONAS[ciudad]
+        if total < MINIMO_COMPARAR or len(salida) == maximo:
+            break
+        nombres = {z['id']: z['nombre'] for z in c['zonas']}
+        otras = 'Otras localidades' if c['etiqueta'] == 'localidad' else 'Otras comunas'
+        por_zona = {}
+        for z, n in conteo.items():
+            nombre = nombres.get(z) or _SIN_ZONA
+            por_zona[nombre] = por_zona.get(nombre, 0) + n
+        filas = particion(list(por_zona.items()), total, otras)
+        visibles = sorted((f for f in filas if f['nombre'] not in (otras, _SIN_ZONA)), key=lambda f: (-f['porcentaje'], f['nombre']))
+        # El mapa muestra cuáles zonas quedaron en blanco. Si son pocas para las personas que faltan, se sabría que en
+        # cada una viven 1 o 2: se deja en blanco otra más
+        while visibles:
+            en_blanco = len(c['zonas']) - len(visibles)
+            faltan = total - sum(por_zona[f['nombre']] for f in visibles)
+            if not 2 * en_blanco - 1 <= faltan <= 2 * en_blanco or not faltan:
+                break
+            menor = por_zona[visibles[-1]['nombre']]  # las empatadas salen juntas: el orden del desempate también es una pista
+            visibles = [f for f in visibles if por_zona[f['nombre']] != menor]
+        ocultas = pct(total - sum(por_zona[f['nombre']] for f in visibles), total)
+        if not visibles:
+            continue
+        mayor = visibles[0]['porcentaje']
+        lugar = {f['nombre']: (i + 1, f['porcentaje']) for i, f in enumerate(visibles)}
+        zonas = []
+        for z in c['zonas']:
+            if 'd' not in z:
+                continue
+            puesto, valor = lugar.get(z['nombre'], (None, None)) if z['id'] else (None, None)
+            zonas.append({'nombre': z['nombre'] or _SIN_ZONA, 'd': z['d'], 'x': z['x'], 'y': z['y'], 'porcentaje': valor,
+                          # 1 a 5, de claro a oscuro, según la zona con más personas; 0 no se pinta
+                          'tono': 0 if valor is None else min(5, int(valor / mayor * 5) + 1),
+                          'puesto': puesto if puesto and puesto <= 8 else None})
+        dibujadas = {z['nombre'] for z in zonas}
+        lista = [{'nombre': f"{i + 1}. {f['nombre']}" + ('' if f['nombre'] in dibujadas else ' (fuera del mapa)'), 'porcentaje': f['porcentaje']} for i, f in enumerate(visibles[:8])]
+        sobra = sum(f['porcentaje'] for f in visibles[8:]) + ocultas
+        if sobra > 0.001:
+            lista.append({'nombre': otras, 'porcentaje': sobra, 'sinDato': True})
+        salida.append({'id': ciudad, 'ciudad': c['nombre'], 'etiqueta': c['etiqueta'], 'ancho': c['ancho'], 'alto': c['alto'],
+                       'zonas': zonas, 'filas': lista, 'cobertura': pct(total, len(personas))})
+    return salida
+
+
 def construir_informe(personas):
     """Todo lo que publica el informe además de las distribuciones de siempre. Sin un solo dato individual."""
     total = len(personas)
@@ -609,12 +787,19 @@ def construir_informe(personas):
     r = {'detalle': detalle, 'hay_estrato': False, 'hay_hogar': False, 'hay_exposicion': False, 'hay_antecedentes': False}
 
     if not detalle:
-        return {**r, 'estrato': [], 'hogar': [], 'limitaciones': [
+        return {**r, 'estrato': [], 'estrato_nota': '', 'hogar': [], 'mapas': [], 'limitaciones': [
             f'Se evaluaron menos de {MINIMO_GRUPO} trabajadores. No se publican sus datos sociodemográficos ni de salud porque '
             'permitirían identificarlos (Resolución 1843 de 2025, art. 20).']}
 
-    estratos = [str(p['form'].get('estrato') or '').strip() for p in personas]
-    r['hay_estrato'] = any(e in '123456' and e for e in estratos)
+    con_origen = [_estrato(p['form']) for p in personas]
+    estratos = [e for e, _ in con_origen]
+    r['hay_estrato'] = any(estratos)
+    conocidos, estimados = sum(1 for e in estratos if e), sum(1 for _, est in con_origen if est)
+    r['estrato_nota'] = (
+        '' if not estimados else
+        'Estimado con el estrato oficial de la manzana donde queda la vivienda.' if estimados == conocidos else
+        'Lo que respondió cada trabajador o, si no lo indicó, el estrato oficial de la manzana donde queda su vivienda.')
+    r['mapas'] = mapas_de_residencia(personas)
     r['estrato'] = _distribucion(estratos, [(str(i), f'Estrato {i}') for i in range(1, 7)], total) if r['hay_estrato'] else []
     hogares = [_hogar(p['form']) for p in personas]
     r['hay_hogar'] = any(hogares)
@@ -643,6 +828,7 @@ def construir_informe(personas):
     r['sintomas'] = _reportan(personas, SINTOMAS, 'Otros síntomas')
     r['condiciones'] = _reportan(personas, ANTECEDENTES, 'Otras condiciones')
     r['pruebas'] = resultados_pruebas(personas)
+    r['psicologicas'] = resultados_psicologicos(personas)
 
     # f) diagnósticos
     conteo, nombres = {}, {}
@@ -656,8 +842,6 @@ def construir_informe(personas):
         resto = 'Otros diagnósticos'
     if resto:
         r['diagnosticos'].append({'nombre': resto, 'porcentaje': None})
-    con_dx = celda(sum(1 for p in personas if p['dx']), total)
-    r['sin_diagnostico'] = None if con_dx is None else 100 - con_dx
 
     # Vigilancia: diagnóstico del médico o, en visual y auditivo, prueba alterada
     casos = {sid: 0 for sid, _, _ in SISTEMAS}
@@ -684,7 +868,9 @@ def construir_informe(personas):
 def _limitaciones(r):
     l = []
     if not r['hay_estrato']:
-        l.append('El estrato socioeconómico no se preguntó en las evaluaciones de este período.')
+        l.append('No hay datos del estrato socioeconómico en las evaluaciones de este período.')
+    elif r['estrato_nota']:
+        l.append('El estrato de quienes no lo indicaron es una estimación a partir de su dirección, disponible en Bogotá y Medellín.')
     if not r['hay_hogar']:
         l.append('De la composición familiar se dispone del estado civil y el número de hijos; no se preguntó con cuántas personas vive.')
     if not r['hay_antecedentes']:
@@ -730,13 +916,31 @@ def _analisis(r):
                  (' y ' if reservado else '; le sigue ').join(f"{s['nombre'].lower()} ({fmt(s['porcentaje'])})" for s in vigilados[:2]) + '.')
     elif r['sve']:
         a.append('Hay diagnósticos o pruebas alteradas cuya frecuencia no se publica porque permitiría identificar a las personas.')
-    else:
-        a.append('No se registraron diagnósticos ni pruebas alteradas de los sistemas en vigilancia.')
-    if r['sin_diagnostico'] is not None:
-        a.append(f"El {fmt(r['sin_diagnostico'])} no tiene un diagnóstico registrado en su evaluación. Esto no equivale a ausencia de "
-                 'enfermedad: describe lo consignado por el médico.')
+    a += _analisis_psicologico(r)
     a.append('Estos resultados describen asociaciones en la población evaluada; no establecen el origen laboral de ninguna condición.')
     return a
+
+
+def _puntajes_altos(r):
+    """[(nombre, % con puntaje alto, desde cuánto llama la atención)] de lo publicable en las pruebas psicológicas."""
+    salida = []
+    for p in r['psicologicas']:
+        if p['id'] in ('ansiedad', 'depresion'):
+            alto = next((f['porcentaje'] for f in p['filas'] if f['nombre'] == 'Puntaje alto'), None)
+            if alto:
+                salida.append((p['nombre'], alto, PREVALENCIA_RELEVANTE))
+        elif p['id'] == 'scl90':
+            salida += [(f"{f['nombre']} (SCL-90)", f['porcentaje'], SCL90_ESPERADO) for f in p['filas'][:2] if f['porcentaje'] is not None]
+    return salida
+
+
+def _analisis_psicologico(r):
+    altos = _puntajes_altos(r)
+    if not altos:
+        return []
+    return ['En las pruebas psicológicas, de quienes las presentaron, obtuvo un puntaje alto: ' +
+            '; '.join(f'{n[0].lower() + n[1:]}, el {fmt(v)}' for n, v, _ in altos) + '. Son tamizajes: indican a quién conviene '
+            'ofrecer una valoración por psicología y no equivalen a un diagnóstico.']
 
 
 def _recomendaciones(r):
@@ -752,6 +956,12 @@ def _recomendaciones(r):
         v = por_sintoma.get(etiqueta, 0)
         if sistema not in ya and v >= PREVALENCIA_RELEVANTE:
             salida.append({'motivo': f'{etiqueta}: lo refiere el {fmt(v)}', 'texto': RECOMENDACIONES[sistema]})
+    llaman = [(n, v) for n, v, desde in _puntajes_altos(r) if v > desde]
+    if llaman:
+        salida.append({'motivo': 'Pruebas psicológicas con puntaje alto: ' + '; '.join(f'{n[0].lower() + n[1:]}, {fmt(v)}' for n, v in llaman),
+                       'texto': 'Ofrecer valoración por psicología, voluntaria y confidencial, a través de la EPS, y acciones de bienestar y manejo del '
+                                'estrés para toda la población. Estos resultados no reemplazan la batería de riesgo psicosocial (Resolución 2764 de '
+                                '2022) ni pueden usarse para decidir sobre el empleo de nadie.'})
     imc = next((p['filas'] for p in r['pruebas'] if p['nombre'] == 'Índice de masa corporal'), [])
     fuera = sum(f['porcentaje'] for f in imc if f['nombre'] != 'Normal')
     if 'peso' not in ya and fuera >= PREVALENCIA_RELEVANTE:
@@ -762,7 +972,8 @@ def _recomendaciones(r):
         salida.append({'motivo': f"Riesgo {e['corto'].lower()}: lo manifiesta el {fmt(e['porcentaje'])}",
                        'texto': 'Contrastar esta percepción con la matriz de peligros de la empresa y priorizar los controles en los cargos '
                                 'donde más se manifiesta.'})
-    reservadas = any(f['porcentaje'] is None for f in r['sintomas'] + r['condiciones'] + r['sve']) or any(not p['filas'] for p in r['pruebas'])
+    reservadas = any(f['porcentaje'] is None for f in r['sintomas'] + r['condiciones'] + r['sve']) or any(not p['filas'] for p in r['pruebas']) or \
+        any(f['porcentaje'] is None for p in r['psicologicas'] for f in p['filas']) or any(not p['filas'] for p in r['psicologicas'])
     if reservadas:
         salida.append({'motivo': 'Hay cifras reservadas',
                        'texto': 'Algunos hallazgos no se publican para no identificar a las personas. Definir con el médico de la IPS las '
@@ -778,6 +989,65 @@ def _recomendaciones(r):
     return salida
 
 
+_POR_CARGO = {
+    'riesgosCargo': ('los factores de riesgo que señala cada cargo', [(f[0], f[1]) for f in FACTORES_RIESGO]),
+    'sintomasCargo': ('los síntomas por cargo', [('sintoma_osteo', 'dolor de espalda u hormigueos'), ('sintoma_ruido', 'molestia por ruido'),
+                                                 ('sintoma_sueno', 'problemas de sueño')]),
+    'hallazgosCargo': ('los hallazgos del examen por cargo', [('audio', 'audiometría alterada'), ('visual', 'visión alterada'),
+                                                              ('dx_osteo', 'diagnóstico osteomuscular'), ('dx', 'algún diagnóstico')]),
+}
+
+
+def graficos(distribuciones, r):
+    """{tipo: (qué muestra, [líneas])} de cada gráfico del informe con algo publicable, en su orden. De aquí salen las
+    recomendaciones de la IA: solo ve las cifras que se imprimen en el PDF."""
+    if not r['detalle']:
+        return {}
+    salida = {}
+
+    def agregar(tipo, titulo, filas):
+        lineas = [f"{f['nombre']}: {f['porcentaje']:.1f}%" for f in filas if f['porcentaje'] is not None and not f.get('sinDato')][:15]
+        if lineas:
+            salida[tipo] = (titulo, lineas)
+
+    def por_cargo(tipo):
+        titulo, columnas = _POR_CARGO[tipo]
+        lineas = []
+        for c in r['por_cargo']:
+            valores = c['riesgos'] if tipo == 'riesgosCargo' else c
+            cifras = [f'{n.lower()} {valores[k]:.1f}%' for k, n in columnas if valores.get(k) is not None]
+            if cifras:
+                lineas.append(f"{c['cargo']}: {', '.join(cifras)}")
+        if lineas:
+            salida[tipo] = (titulo, lineas)
+    for tipo, titulo, filas in (
+            ('genero', 'la distribución por sexo', distribuciones['genero']), ('edad', 'la distribución por edad', distribuciones['edad']),
+            ('estadoCivil', 'la distribución por estado civil', distribuciones['estadoCivil']),
+            ('nivelEducativo', 'la distribución por nivel educativo', distribuciones['nivelEducativo']),
+            ('hijos', 'la distribución por número de hijos', distribuciones['hijos']),
+            ('estrato', 'la distribución por estrato socioeconómico de la vivienda', r['estrato']),
+            ('ciudad', 'la distribución por ciudad de residencia', distribuciones['ciudadResidencia']),
+            ('hogar', 'el número de personas en el hogar', r['hogar']),
+            *((f"mapa{m['id']}", f"la {m['etiqueta']} donde viven los trabajadores en {m['ciudad']}", m['filas']) for m in r['mapas']),
+            ('profesion', 'la distribución por profesión u oficio', distribuciones['profesionUOficio']),
+            ('antecedentes', 'los factores de riesgo que los trabajadores tuvieron en trabajos anteriores', r['antecedentes']),
+            ('exposicion', 'los factores de riesgo que los trabajadores señalan en su cargo actual', r['exposicion'])):
+        agregar(tipo, titulo, filas)
+    if r['hay_exposicion']:
+        por_cargo('riesgosCargo')
+    por_cargo('sintomasCargo')
+    por_cargo('hallazgosCargo')
+    agregar('sintomas', 'los síntomas que reportan los trabajadores', r['sintomas'])
+    agregar('condiciones', 'los antecedentes de salud y hábitos que reportan los trabajadores', r['condiciones'])
+    for p in r['pruebas']:
+        agregar(p['id'], f"el resultado de «{p['nombre']}»", p['filas'])
+    for p in r['psicologicas']:
+        agregar(p['id'], f"el resultado del tamizaje psicológico «{p['nombre']}» (no es un diagnóstico)", p['filas'])
+    agregar('diagnosticos', 'los diagnósticos más comunes', r['diagnosticos'])
+    agregar('sve', 'los trabajadores con hallazgos por sistema en vigilancia', r['sve'])
+    return salida
+
+
 TEORIA = {
     'marcoGeneral': {
         'titulo': 'Marco General',
@@ -786,6 +1056,48 @@ TEORIA = {
                        'preventiva y del trabajo de la empresa y para su Sistema de Gestión de Seguridad y Salud en el Trabajo (Decreto 1072 de '
                        '2015 y Resolución 0312 de 2019). Se presenta de forma general: no contiene datos personales ni individualizados.'
     },
+    # Títulos y vigencia revisados el 30-dic-2026 en los normogramas oficiales (la Resolución 2400 de 1979 y el Decreto 676 de
+    # 2020, por búsqueda y porque otras normas vigentes los citan). Al expedirse una norma nueva, actualizar aquí.
+    'marcoLegal': [
+        {'grupo': 'Seguridad social y riesgos laborales', 'normas': [
+            ('Constitución Política, artículos 15, 25, 48, 49 y 53', 'Intimidad, trabajo en condiciones dignas, seguridad social, salud y principios mínimos del trabajo.'),
+            ('Ley 9 de 1979, Título III', 'Medidas sanitarias. Normas para preservar la salud de las personas en sus ocupaciones.'),
+            ('Resolución 2400 de 1979', 'Vivienda, higiene y seguridad en los establecimientos de trabajo.'),
+            ('Ley 100 de 1993', 'Crea el Sistema de Seguridad Social Integral.'),
+            ('Decreto Ley 1295 de 1994', 'Determina la organización y administración del Sistema General de Riesgos Laborales.'),
+            ('Ley 776 de 2002', 'Organización, administración y prestaciones del Sistema General de Riesgos Laborales.'),
+            ('Ley 1562 de 2012', 'Modifica el Sistema de Riesgos Laborales y define enfermedad laboral, accidente de trabajo y seguridad y salud en el trabajo.'),
+        ]},
+        {'grupo': 'Sistema de Gestión de Seguridad y Salud en el Trabajo', 'normas': [
+            ('Decreto 1072 de 2015', 'Decreto Único Reglamentario del Sector Trabajo. El artículo 2.2.4.6.12 obliga al empleador a mantener el informe de condiciones de '
+             'salud con el perfil sociodemográfico, y el 2.2.4.6.13 a conservar los perfiles epidemiológicos por lo menos 20 años desde que termina la relación laboral.'),
+            ('Resolución 0312 de 2019', 'Estándares mínimos del Sistema de Gestión, entre ellos la descripción sociodemográfica y el diagnóstico de condiciones de salud.'),
+        ]},
+        {'grupo': 'Evaluaciones médicas y enfermedad laboral', 'normas': [
+            ('Resolución 1843 de 2025', 'Regula las evaluaciones médicas ocupacionales y la historia clínica ocupacional. El artículo 20 define el contenido de este '
+             'diagnóstico. Derogó las Resoluciones 2346 de 2007 y 1918 de 2009.'),
+            ('Decreto 1477 de 2014', 'Tabla de enfermedades laborales, modificada por los Decretos 676 de 2020 y 1036 de 2026.'),
+            ('Resolución 2844 de 2007', 'Adopta guías de atención integral de salud ocupacional basadas en la evidencia, entre ellas las de desórdenes musculoesqueléticos '
+             'e hipoacusia por ruido.'),
+        ]},
+        {'grupo': 'Salud mental y riesgo psicosocial', 'normas': [
+            ('Ley 1010 de 2006', 'Medidas para prevenir, corregir y sancionar el acoso laboral.'),
+            ('Resolución 2646 de 2008', 'Identificación, evaluación, prevención, intervención y monitoreo de los factores de riesgo psicosocial en el trabajo.'),
+            ('Ley 1616 de 2013', 'Ley de salud mental, modificada por la Ley 2460 de 2025.'),
+            ('Resolución 2764 de 2022', 'Adopta la batería de instrumentos para evaluar los factores de riesgo psicosocial y sus protocolos de intervención.'),
+            ('Decreto 728 de 2025', 'Adiciona al Decreto 1072 de 2015 la promoción de la salud mental y la prevención del consumo de sustancias psicoactivas en el trabajo.'),
+            ('Resolución 3461 de 2025', 'Conformación y funcionamiento del Comité de Convivencia Laboral.'),
+            ('Decreto 1040 de 2026', 'Adiciona al Decreto 1072 de 2015 las reglas sobre acoso, violencia y discriminación en el trabajo.'),
+        ]},
+        {'grupo': 'Historia clínica, ética y datos personales', 'normas': [
+            ('Ley 23 de 1981', 'Normas en materia de ética médica, incluido el secreto profesional.'),
+            ('Resolución 1995 de 1999', 'Manejo de la historia clínica, modificada por la Resolución 839 de 2017.'),
+            ('Ley 1581 de 2012', 'Protección de datos personales, reglamentada por el Decreto 1377 de 2013 (compilado en el Decreto 1074 de 2015). Los datos de '
+             'salud son sensibles.'),
+            ('Ley 2015 de 2020', 'Historia clínica electrónica interoperable.'),
+            ('Resolución 1644 de 2026', 'Requisitos de la telesalud y de la atención en la modalidad de telemedicina.'),
+        ]},
+    ],
     'objetivos': [
         {'numero': '01', 'titulo': 'Describir las características sociodemográficas de la población evaluada'},
         {'numero': '02', 'titulo': 'Describir la exposición a factores de riesgo, anterior y actual, por oficio'},

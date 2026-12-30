@@ -1,6 +1,8 @@
 """Consultas del informe de condiciones de salud. Solo lectura."""
 import os
 
+from adc_scoring import ANSIEDAD_ITEMS, CONGRUENCIA_ITEMS, DEPRESION_ITEMS
+
 # Lo que usan los Excel internos. Nunca SELECT *: la historia trae foto, firma, transcripción, tokens…
 COLUMNAS_HISTORIA = [
     '_id', 'numeroId', 'primerNombre', 'segundoNombre', 'primerApellido', 'segundoApellido', 'ciudad', 'empresa',
@@ -14,6 +16,11 @@ COLUMNAS_FORMULARIO_EXCEL = [
 ]
 _SIN_TRAER = {'foto', 'firma', 'firma_url', 'foto_url', 'direccion', 'lat', 'lng', 'consentimiento_ip',
               'consentimiento_user_agent', 'celular', 'email'}
+
+# cooc37 está en la calificación, pero el cuestionario nunca la preguntó y no existe como columna
+_PREGUNTAS_ADC = [p for escala in (ANSIEDAD_ITEMS, DEPRESION_ITEMS, CONGRUENCIA_ITEMS) for items in escala.values()
+                  for p, _ in items if p != 'cooc37']
+_ITEMS_SCL90 = ', '.join(f"NULLIF(item{i}::text, '')" for i in range(1, 91))
 
 
 def conectar():
@@ -79,6 +86,8 @@ def traer(cod_empresa, fecha_inicio, fecha_fin):
             # La visiometría del optómetra manda sobre el tamizaje virtual: va primero
             'visuales': por_orden('visiometrias', 'diagnostico') + por_orden('visiometrias_virtual', 'concepto'),
             'voces': por_orden('voximetrias_virtual', 'concepto'),
+            'scl90': por_orden('scl90', f'interpretacion, num_nulls({_ITEMS_SCL90}) AS sin_responder'),
+            'adc': por_orden('"pruebasADC"', ', '.join(['cod_empresa', *_PREGUNTAS_ADC])),
             'laboratorios': por_orden('laboratorios', 'colesterol_total, colesterol_ldl, trigliceridos, glicemia_pre'),
         }
     finally:
