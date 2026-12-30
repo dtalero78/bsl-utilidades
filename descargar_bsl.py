@@ -639,6 +639,7 @@ app.register_blueprint(chat_bp)
 import informe_acceso
 import informe_datos
 import informe_salud
+import informe_analisis
 app.register_blueprint(informe_acceso.acceso_bp)
 logger.info("✅ Blueprint de chat WhatsApp registrado en /twilio-chat")
 
@@ -10490,7 +10491,9 @@ def generar_pdf_informe():
             analisis_medico=analisis_medico,
             medico_firmante=medico_firmante,
             firma_medico_base64=firma_reatiga_base64,
-            recomendaciones_ia=recomendaciones_ia
+            recomendaciones_ia=recomendaciones_ia,
+            fichas=informe_analisis.fichas(distribuciones, informe),
+            ejes=informe_analisis.ejes(informe)
         )
 
         # 5. Guardar HTML temporal
@@ -10614,7 +10617,7 @@ def prompt_recomendacion(tipo, titulo, lineas):
     return (f'En el informe de condiciones de salud de una empresa, {titulo} es:\n{tabla}\n'
             'Sugiere a LA EMPRESA hasta dos recomendaciones médico-laborales de una frase para los grupos principales, propias de ESTE gráfico.'
             f'{cierre} No hagas introducciones ni uses markdown. No supongas el tipo de cargos ni inventes cifras, exposiciones '
-            'ni causas laborales que no estén en estos datos. No digas que alguien está sano ni que no tiene diagnósticos. No sugieras '
+            'ni causas laborales que no estén en estos datos. No cites leyes ni normas. No digas que alguien está sano ni que no tiene diagnósticos. No sugieras '
             'contratar, excluir, identificar o tratar distinto a nadie por su sexo, edad, estado civil, hijos, lugar de vivienda, estrato o salud.')
 
 

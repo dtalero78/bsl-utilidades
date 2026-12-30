@@ -707,6 +707,15 @@ def test_no_oculta_lo_que_no_es_sensible(dx):
     assert not S._DX_SENSIBLE.search(S.plano(dx))
 
 
+@pytest.mark.parametrize('comunes', [0, 8])
+def test_sin_mas_diagnosticos_no_se_distingue_de_uno_o_dos(comunes):
+    def informe(raros):
+        dx = lambda i: 'LUMBAGO M545' if i < comunes else 'ASMA J459' if i < comunes + raros else ''
+        r = S.construir_informe(armar([historia(i, mdDx1=dx(i)) for i in range(20)]))
+        return r['diagnosticos'], r['sve'], r['analisis'], r['recomendaciones']
+    assert informe(0) == informe(1) == informe(2) and informe(0)[0][-1]['porcentaje'] is None and informe(0)[1][-1]['porcentaje'] is None
+
+
 def test_ninguno_no_se_distingue_de_uno_o_dos():
     def familiares(infartos):
         fs = [form(i, familia_hipertension='SI' if i < 9 else 'NO', familia_diabetes='SI' if i < 8 else 'NO', familia_cancer='SI' if i < 7 else 'NO',
@@ -755,3 +764,67 @@ def test_secciones_nuevas_en_el_pdf(app, con_datos):
     texto = _texto_pdf(cliente(app).post('/api/generar-pdf-informe', json=PERIODO))
     for t in ('Evaluaciones y conceptos médicos', 'Asistencia', 'Apto con recomendaciones o restricciones', 'Antecedentes familiares', 'Actividad física'):
         assert t in texto, t
+
+
+# ---------------------------------------------------------------- análisis de cada gráfico
+
+def test_toda_norma_citada_esta_en_el_marco_legal():
+    import informe_analisis as A
+    marco = ' '.join(f'{n} {t}' for g in S.TEORIA['marcoLegal'] for n, t in g['normas'])
+    usadas = {n for f in A._F.values() for n in f[3]}
+    assert usadas == set(A.NORMAS)  # ninguna sobra ni falta
+    for norma, _ in A.NORMAS.values():
+        assert re.split(r', | \(', norma)[0] in marco, norma
+    # Derogadas o que ya no obligan: verificado el 30-dic-2026
+    citado = repr(A._F) + repr(A.NORMAS)
+    for vieja in ('2346', '1075 de 1992', '1792', '40150', '1857 de 2017', '652 de 2012'):
+        assert vieja not in citado, vieja
+
+
+def test_cada_grafico_del_pdf_tiene_analisis(app, con_datos):
+    import informe_analisis as A
+    datos, personas, estadisticas, r = app._calcular_informe('X', '2026-01-01', '2026-12-30')
+    dist = app.construir_distribuciones_pdf(estadisticas)
+    f = A.fichas(dist, r)
+    assert set(S.graficos(dist, r)) <= set(f)
+    assert all(x['riesgos'] and x['normas'] and x['acciones'] and x['escena'].startswith('<svg') for x in f.values())
+    texto = _texto_pdf(cliente(app).post('/api/generar-pdf-informe', json=PERIODO))
+    assert texto.count('Qué dice la norma') == texto.count('Qué hacer') > 10
+    assert 'Alcance y limitaciones' not in texto and 'Resumen' not in texto
+
+
+@pytest.mark.parametrize('oculta', ['Otras categorías', 'Con alteración (agrupado)', 'Otras frecuencias'])
+def test_no_suma_si_algo_quedo_agrupado(oculta):
+    import informe_analisis as A
+    assert A.suma([{'nombre': 'Sobrepeso', 'porcentaje': 20}, {'nombre': oculta, 'porcentaje': 5}], ('Sobrepeso', 'Obesidad')) is None
+    assert A.suma([{'nombre': 'Sobrepeso', 'porcentaje': 20}, {'nombre': 'Obesidad', 'porcentaje': 5}], ('Sobrepeso', 'Obesidad')) == 25
+
+
+def test_la_lectura_solo_repite_cifras_publicadas():
+    import informe_analisis as A
+    r = {'por_cargo': [{'comparable': True, 'cargo': 'A', 'sintoma_osteo': 40, 'sintoma_ruido': None, 'sintoma_sueno': 10},
+                       {'comparable': True, 'cargo': 'B', 'sintoma_osteo': 20, 'sintoma_ruido': 9, 'sintoma_sueno': 12}], 'mapas': []}
+    texto = A.leer('sintomasCargo', [], r)[0]
+    assert '«A» (40,0 %)' in texto and 'ruido' not in texto and 'sueño' not in texto  # falta una cifra; diferencia pequeña
+    # Con algo reservado no hay superlativos
+    filas = [{'nombre': 'Dolor de espalda', 'porcentaje': 30}, {'nombre': 'Otros síntomas', 'porcentaje': None}]
+    assert A.leer('sintomas', filas, r)[0] == 'Entre lo que tiene cifra publicable está dolor de espalda (30,0 %).'
+    assert A.leer('audiometria', [{'nombre': 'Audición normal', 'porcentaje': 100}], r) == ('', None, '')  # no dice que todos estén bien
+    # La asistencia más baja se busca en toda la tabla, también en «Otros exámenes» y en lo que nadie se hizo
+    ex = lambda n, p, a: {'nombre': n, 'porcentaje': p, 'asistencia': a}
+    assert 'la de egreso: 0,0 %' in A.leer('evaluaciones', [ex('Ingreso', 90, 95), ex('Egreso', 0, 0), ex('Otros exámenes', 10, 20)], r)[0]
+    assert 'la de otros exámenes: 20,0 %' in A.leer('evaluaciones', [ex('Ingreso', 90, 95), ex('Otros exámenes', 10, 20)], r)[0]
+    # Que lo hagan todos no se afirma; lo unido en «Otras…» de un dato que no es de salud se dice como mínimo
+    f = lambda n, p, **k: {'nombre': n, 'porcentaje': p, **k}
+    assert A.leer('licor', [f('1 día a la semana', 60), f('2 o más días a la semana', 40)], r)[1] is None
+    assert 'El 45,0 % de los evaluados, como mínimo, tiene hijos' in A.leer('hijos', [f('Sin hijos', 50), f('1 hijo', 45), f('Otras categorías', 5)], r)[0]
+    assert A.leer('estrato', [f('Estrato 2', 15), f('No reporta', 85, sinDato=True)], r)[1] is None
+    assert A._y(['cáncer', 'infartos']) == 'cáncer e infartos' and A._y(['a', 'hierro']) == 'a y hierro'
+    assert A.leer('scl90', [{'nombre': 'Depresión', 'porcentaje': 20}], r)[1] is None
+
+
+def test_las_lecturas_no_niegan_diagnosticos():
+    import informe_analisis as A
+    for escena, contexto, riesgos, normas, acciones in A._F.values():
+        for t in (contexto, *riesgos, *acciones, *(A.NORMAS[n][1] for n in normas)):
+            assert not S.niega_diagnosticos(t), t

@@ -738,7 +738,7 @@ def _distribucion(valores, etiquetas, total):
 # ---------------------------------------------------------------- evaluaciones y conceptos
 
 CONCEPTOS = [('sin', 'Apto sin restricciones'), ('con', 'Apto con recomendaciones o restricciones'),
-             ('incompatible', 'No apto o incompatible con el cargo'), ('aplazado', 'Aplazado o pendiente'),
+             ('incompatible', 'Incompatible con las exigencias del cargo'), ('aplazado', 'Aplazado o pendiente'),
              ('deterioro', 'No presenta deterioro físico por la actividad laboral'), ('otro', 'Otro concepto')]
 
 
@@ -976,20 +976,16 @@ def construir_informe(personas, historias=()):
     r['psicologicas'] = resultados_psicologicos(personas)
 
     # f) diagnósticos
-    conteo, nombres, sensibles = {}, {}, False
+    conteo, nombres = {}, {}
     for p in personas:
         for dx in p['dx']:
             if _DX_SENSIBLE.search(plano(dx)):
-                sensibles = True
                 continue
             conteo[plano(dx)] = conteo.get(plano(dx), 0) + 1
             nombres.setdefault(plano(dx), dx.capitalize() if not re.search(r'\d', dx) else dx)
-    filas, resto = _publicar_casos([(nombres[k], c, total) for k, c in conteo.items()], 'Otros diagnósticos')
-    r['diagnosticos'] = filas[:15]
-    if len(filas) > 15 or sensibles:
-        resto = 'Otros diagnósticos'
-    if resto:
-        r['diagnosticos'].append({'nombre': resto, 'porcentaje': None})
+    filas, _ = _publicar_casos([(nombres[k], c, total) for k, c in conteo.items()], 'Otros diagnósticos')
+    # La fila sin cifra va siempre: si faltara, se leería que nadie tiene ningún otro diagnóstico
+    r['diagnosticos'] = filas[:15] + [{'nombre': 'Otros diagnósticos', 'porcentaje': None}]
 
     # Vigilancia: diagnóstico del médico o, en visual y auditivo, prueba alterada
     casos = {sid: 0 for sid, _, _ in SISTEMAS}
@@ -1003,8 +999,8 @@ def construir_informe(personas, historias=()):
             casos[s] += 1
     # Los sistemas de 1 o 2 personas van juntos y sin nombrarlos: decir «Salud mental: agrupado» ya las señala
     ids = {n: s for s, n in NOMBRE_SISTEMA.items()}
-    filas, resto = _publicar_casos([(NOMBRE_SISTEMA[s], c, total) for s, c in casos.items()], 'Otros sistemas')
-    r['sve'] = [{'id': ids[f['nombre']], **f} for f in filas] + ([{'id': None, 'nombre': resto, 'porcentaje': None}] if resto else [])
+    filas, _ = _publicar_casos([(NOMBRE_SISTEMA[s], c, total) for s, c in casos.items()], 'Otros sistemas')
+    r['sve'] = [{'id': ids[f['nombre']], **f} for f in filas] + ([{'id': None, 'nombre': 'Otros sistemas', 'porcentaje': None}] if len(filas) < len(casos) else [])
 
     r['por_vigilar'] = por_vigilar(personas)
 
@@ -1065,7 +1061,7 @@ def _analisis(r):
                   'Por diagnóstico médico o prueba alterada, el hallazgo más frecuente es del grupo ') +
                  (' y ' if reservado else '; le sigue ').join(f"{s['nombre'].lower()} ({fmt(s['porcentaje'])})" for s in vigilados[:2]) + '.')
     elif r['sve']:
-        a.append('Hay diagnósticos o pruebas alteradas cuya frecuencia no se publica porque permitiría identificar a las personas.')
+        a.append('La frecuencia de los diagnósticos y las pruebas alteradas no se publica: son de muy pocas personas o de ninguna, o permitiría identificar a alguien.')
     seguir = [f for f in r['por_vigilar'] if f['porcentaje'] is not None and f['porcentaje'] >= PREVALENCIA_RELEVANTE][:2]
     if seguir:
         a.append('Hay trabajadores que refieren síntomas, antecedentes o hábitos y conviene dirigir a ellos la prevención: ' +
@@ -1227,8 +1223,20 @@ TEORIA = {
             ('Resolución 2400 de 1979', 'Vivienda, higiene y seguridad en los establecimientos de trabajo.'),
             ('Ley 100 de 1993', 'Crea el Sistema de Seguridad Social Integral.'),
             ('Decreto Ley 1295 de 1994', 'Determina la organización y administración del Sistema General de Riesgos Laborales.'),
+            ('Ley 361 de 1997', 'Integración social de las personas en situación de discapacidad y protección de su empleo.'),
             ('Ley 776 de 2002', 'Organización, administración y prestaciones del Sistema General de Riesgos Laborales.'),
             ('Ley 1562 de 2012', 'Modifica el Sistema de Riesgos Laborales y define enfermedad laboral, accidente de trabajo y seguridad y salud en el trabajo.'),
+            ('Ley 1503 de 2011', 'Seguridad vial y Plan Estratégico de Seguridad Vial de las empresas.'),
+        ]},
+        {'grupo': 'Igualdad, familia y tiempo de trabajo', 'normas': [
+            ('Código Sustantivo del Trabajo', 'Igualdad de los trabajadores (art. 10) y prohibiciones (art. 60), entre otras reglas.'),
+            ('Ley 931 de 2004', 'Prohíbe discriminar por edad en el acceso al trabajo.'),
+            ('Ley 1221 de 2008', 'Promueve y regula el teletrabajo.'),
+            ('Ley 1496 de 2011', 'Igualdad salarial entre mujeres y hombres.'),
+            ('Ley 2114 de 2021', 'Licencias de maternidad, paternidad y parentales.'),
+            ('Ley 2191 de 2022', 'Derecho a la desconexión laboral.'),
+            ('Ley 2365 de 2024', 'Prevención y atención del acoso sexual en el trabajo.'),
+            ('Ley 2466 de 2025', 'Reforma laboral. Incluye horarios flexibles por responsabilidades de cuidado.'),
         ]},
         {'grupo': 'Sistema de Gestión de Seguridad y Salud en el Trabajo', 'normas': [
             ('Decreto 1072 de 2015', 'Decreto Único Reglamentario del Sector Trabajo. El artículo 2.2.4.6.12 obliga al empleador a mantener el informe de condiciones de '
@@ -1242,6 +1250,13 @@ TEORIA = {
             ('Resolución 2844 de 2007', 'Adopta guías de atención integral de salud ocupacional basadas en la evidencia, entre ellas las de desórdenes musculoesqueléticos '
              'e hipoacusia por ruido.'),
         ]},
+        {'grupo': 'Hábitos, enfermedades crónicas y ambiente de trabajo', 'normas': [
+            ('Ley 1335 de 2009', 'Control del tabaco y ambientes libres de humo, extendida a vapeadores por la Ley 2354 de 2024.'),
+            ('Ley 1355 de 2009', 'Declara la obesidad enfermedad crónica y promueve la actividad física.'),
+            ('Ley 1566 de 2012', 'Atención integral a las personas que consumen sustancias psicoactivas.'),
+            ('Resolución 3280 de 2018', 'Rutas de promoción y mantenimiento de la salud a cargo de las EPS.'),
+            ('Resolución 40286 de 2026', 'Reglamento Técnico de Iluminación y Alumbrado Público (RETILAP).'),
+        ]},
         {'grupo': 'Salud mental y riesgo psicosocial', 'normas': [
             ('Ley 1010 de 2006', 'Medidas para prevenir, corregir y sancionar el acoso laboral.'),
             ('Resolución 2646 de 2008', 'Identificación, evaluación, prevención, intervención y monitoreo de los factores de riesgo psicosocial en el trabajo.'),
@@ -1254,6 +1269,7 @@ TEORIA = {
         {'grupo': 'Historia clínica, ética y datos personales', 'normas': [
             ('Ley 23 de 1981', 'Normas en materia de ética médica, incluido el secreto profesional.'),
             ('Resolución 1995 de 1999', 'Manejo de la historia clínica, modificada por la Resolución 839 de 2017.'),
+            ('Ley 1090 de 2006', 'Ejercicio de la psicología y secreto profesional del psicólogo.'),
             ('Ley 1581 de 2012', 'Protección de datos personales, reglamentada por el Decreto 1377 de 2013 (compilado en el Decreto 1074 de 2015). Los datos de '
              'salud son sensibles.'),
             ('Ley 2015 de 2020', 'Historia clínica electrónica interoperable.'),
