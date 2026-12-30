@@ -336,7 +336,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 </div>
 
 <!-- c) -->
-<div{% if informe.hay_antecedentes %} class="salto"{% else %} style="margin-top: 11mm"{% endif %}>
+<div{% if informe.hay_antecedentes or informe.hay_exposicion %} class="salto"{% else %} style="margin-top: 11mm"{% endif %}>
     {{ seccion('c', 'Exposición laboral actual, por cargo u oficio') }}
     {% if informe.hay_exposicion %}
     {{ ficha_barras('exposicion', 'Lo que manifiestan los trabajadores', informe.exposicion, 'Respondió el ' ~ pct(informe.exposicion_cobertura) ~ ' de los evaluados. Una persona puede señalar varios.') }}

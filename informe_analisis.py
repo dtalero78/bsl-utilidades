@@ -301,7 +301,7 @@ def leer(tipo, filas, r):
         base = f"de los ubicados en {tipo_ciudad(tipo, r)}" if tipo.startswith('mapa') else _EVALUADOS
         valor, frase = visibles[0]['porcentaje'], f"{_FORMA.get(tipo, 'vive en')} {_nombre(visibles[0]).lower() if tipo in ('genero', 'profesion') else _nombre(visibles[0])}"
     falta = sum(f['porcentaje'] for f in filas if f.get('sinDato') and f['nombre'] in ('No reporta', 'Otro o no reporta'))
-    if falta >= 10:
+    if falta >= 10 and tipo != 'genero':  # en sexo esa fila también cuenta a quien respondió «Otro»
         texto += f' No hay dato del {fmt(falta)} de los evaluados, así que las demás cifras pueden ser mayores.'
     if falta >= 20:  # con tantos sin dato, destacar una cifra engaña
         valor = None
