@@ -323,7 +323,7 @@
                     n.por_cargo.map(c => [c.cargo, ...RIESGOS.map(r => c.riesgos[r[1]] ?? null)])), 'ancha', 'riesgosCargo')] : []),
                 porCargo('Síntomas por cargo', '«—»: menos de 3 casos, pocas respuestas o una cifra reservada para no identificar a nadie.',
                     [['Población', 'poblacion'], ['Espalda u hormigueos', 'sintoma_osteo'], ['Molestia por ruido', 'sintoma_ruido'], ['Problemas de sueño', 'sintoma_sueno']], 'sintomasCargo'),
-                porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo'], ['Con algún diagnóstico', 'dx']], 'hallazgosCargo'));
+                porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo']], 'hallazgosCargo'));
             poner('vistaSintomas', tarjeta('Síntomas', '', n.sintomas.length ? barras(n.sintomas) : aviso('No hay respuestas suficientes, o nadie los reportó.'), '', 'sintomas'),
                 tarjeta('Antecedentes y hábitos', '', barras(n.condiciones), '', 'condiciones'));
             const prueba = p => {

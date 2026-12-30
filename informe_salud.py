@@ -545,7 +545,7 @@ def _pct_si(personas, *columnas):
     return celda(sum(1 for f in con if any(es_si(f.get(c)) for c in columnas)), len(con))
 
 
-COLUMNAS_CARGO = ('sintoma_osteo', 'sintoma_ruido', 'sintoma_sueno', 'dx', 'dx_osteo', 'audio', 'visual')
+COLUMNAS_CARGO = ('sintoma_osteo', 'sintoma_ruido', 'sintoma_sueno', 'dx_osteo', 'audio', 'visual')
 
 
 def _valores_posibles(ocultos, todos):
@@ -611,7 +611,6 @@ def exposicion_por_cargo(personas):
         'sintoma_osteo': lambda g: encuesta(g, 'dolor_espalda', 'hormigueos'),
         'sintoma_ruido': lambda g: encuesta(g, 'ruido_jaqueca'),
         'sintoma_sueno': lambda g: encuesta(g, 'problemas_sueno'),
-        'dx': lambda g: (sum(1 for p in g if p['dx']), len(g)),
         'dx_osteo': lambda g: (sum(1 for p in g if any('osteomuscular' in sistemas_de(d) for d in p['dx'])), len(g)),
         'audio': lambda g: prueba(g, 'audio', ('leve', 'moderada')),
         'visual': lambda g: prueba(g, 'visual', ('alterada',)),
@@ -994,7 +993,7 @@ _POR_CARGO = {
     'sintomasCargo': ('los síntomas por cargo', [('sintoma_osteo', 'dolor de espalda u hormigueos'), ('sintoma_ruido', 'molestia por ruido'),
                                                  ('sintoma_sueno', 'problemas de sueño')]),
     'hallazgosCargo': ('los hallazgos del examen por cargo', [('audio', 'audiometría alterada'), ('visual', 'visión alterada'),
-                                                              ('dx_osteo', 'diagnóstico osteomuscular'), ('dx', 'algún diagnóstico')]),
+                                                              ('dx_osteo', 'diagnóstico osteomuscular')]),
 }
 
 

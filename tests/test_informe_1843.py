@@ -259,11 +259,16 @@ def test_un_solo_enfermo_no_se_puede_ubicar():
     r = S.construir_informe(armar(*un_caso_entre_25()))
     assert r['evento_laboral'] is None
     for c in r['por_cargo']:
-        assert all(c[k] is None for k in ('sintoma_ruido', 'dx', 'audio')), c
+        assert all(c[k] is None for k in ('sintoma_ruido', 'dx_osteo', 'audio')), c
     assert next(p for p in r['pruebas'] if p['nombre'] == 'Audiometría')['filas'] == []
     texto = repr(r['sve']) + repr(r['sintomas']) + repr(r['diagnosticos']) + repr(r['analisis'])
     for palabra in ('mental', 'Auditivo', 'ruido', 'DEPRES', '96', '4,0'):
         assert palabra not in texto, palabra
+
+
+def test_un_solo_diagnostico_osteomuscular_no_se_puede_ubicar():
+    hs = [historia(i, cargo='AGENTE' if i < 20 else 'CONDUCTOR', mdDx1='LUMBAGO NO ESPECIFICADO M545' if i == 24 else '') for i in range(25)]
+    assert all(c['dx_osteo'] is None for c in S.construir_informe(armar(hs))['por_cargo'])
 
 
 def test_no_se_deduce_restando_del_total():
@@ -271,8 +276,8 @@ def test_no_se_deduce_restando_del_total():
     hs, i = [], 0
     for cargo, n, casos in (('AGENTE', 40, 10), ('CAJERO', 30, 5), ('CONDUCTOR', 10, 1)):
         for k in range(n):
-            hs.append(historia(i, cargo=cargo, mdDx1='SOBREPESO' if k < casos else '')); i += 1
-    dx = {c['cargo']: c['dx'] for c in S.construir_informe(armar(hs))['por_cargo']}
+            hs.append(historia(i, cargo=cargo, mdDx1='LUMBAGO NO ESPECIFICADO M545' if k < casos else '')); i += 1
+    dx = {c['cargo']: c['dx_osteo'] for c in S.construir_informe(armar(hs))['por_cargo']}
     assert dx['Conductor'] is None and dx['Cajero'] is None and dx['Agente'] == 25
 
 
@@ -583,6 +588,15 @@ def test_adc_mismos_cortes_del_certificado_y_sin_contestar():
     assert S.perfil_adc(media)['ansiedad'] == 'alta' and S.perfil_adc({**media, 'cod_empresa': 'SITEL'})['ansiedad'] == 'normal'
     assert S.perfil_scl90({'interpretacion': '{"SOM": "ALTO"}'}) is None and S.perfil_scl90({'interpretacion': None}) is None
     assert S.perfil_scl90({**scl(0), 'sin_responder': 10}) is None and S.perfil_scl90({**scl(0), 'sin_responder': 2})
+
+
+def test_la_tabla_por_cargo_no_dice_cuantos_tienen_algun_diagnostico(app):
+    # Restando se sabría cuántos no tienen diagnóstico
+    filas = S.construir_informe(armar([historia(i) for i in range(20)]))['por_cargo']
+    assert filas and all(set(f) == {'cargo', 'comparable', 'poblacion', 'riesgos', 'sintoma_osteo', 'sintoma_ruido', 'sintoma_sueno', 'dx_osteo', 'audio', 'visual'} for f in filas)
+    raiz = os.path.dirname(app.__file__)
+    for archivo in ('static/informes.html', 'templates/informe_pdf.html', 'informe_salud.py'):
+        assert 'algún diagnóstico' not in open(os.path.join(raiz, archivo), encoding='utf-8').read().lower(), archivo
 
 
 def test_cada_grafico_lleva_su_recomendacion_en_el_pdf(app, con_datos):
