@@ -370,7 +370,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
         {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}{{ reco('sve') }}</div>{% endif %}
     </div>{% else %}<p class="aviso">No hay diagnósticos para presentar en este período.</p>{% endif %}
     </div>
-    {% if informe.por_vigilar %}<div class="tarjeta"><h2>Prevención por sistema</h2><p class="nota">Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta.</p>{{ barras(informe.por_vigilar, 'dos') }}{{ reco('porVigilar') }}</div>{% endif %}
+    {% if informe.por_vigilar %}<div class="tarjeta"><h2>Prevención por sistema</h2><p class="nota">Refieren algún síntoma, antecedente o hábito de cada sistema. De quienes respondieron la encuesta; cuenta solo las preguntas con cifra publicada.</p>{{ barras(informe.por_vigilar, 'dos') }}{{ reco('porVigilar') }}</div>{% endif %}
 </div>
 
 <!-- g) y h) -->

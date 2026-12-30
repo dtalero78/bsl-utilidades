@@ -119,8 +119,9 @@ NOMBRE_SISTEMA = {s[0]: s[1] for s in SISTEMAS}
 _Z_EXAMEN = re.compile(r'\bZ ?(0\d|1[0-3])\.?\d{0,2}\b')
 _OTRO_CODIGO = re.compile(r'\b[A-Y] ?\d{2}\.?\d{0,2}\b')
 # No se nombran ante el empleador aunque los tengan varios: embarazo, VIH (art. 21) y cáncer. Van en «Otros diagnósticos»
-_DX_SENSIBLE = re.compile(r'\bO ?\d{2}|\bZ ?(21|3[2-9])|\bB ?2[0-4]|\bC ?\d{2}|EMBARAZ|GESTA(NTE|CION)|PUERPER|ABORTO|\bVIH\b|\bSIDA\b|INMUNODEFICIENCIA|'
-                          r'CANCER|TUMOR MALIGN|CARCINOMA|LEUCEMIA|LINFOMA|MELANOMA|SARCOMA|MIELOMA')
+_DX_SENSIBLE = re.compile(r'\bO ?\d{2}|\bZ ?(21|3[2-9])|\bB ?2[0-4]|\bC ?\d{2}|\bD ?0\d|\bZ ?(51|85)|EMBARA[ZS]|\b(PRE)?GESTA(NTE|CION)|GRAVID|ECLAMPSIA|PUERPER|\bPOST?PARTO|\bPARTO\b|CESAREA|LACTANCIA|ABORTO|'
+                          r'\bV\.? ?I\.? ?H\b|\bHIV\b|\bSIDA\b|INMUNODEFICIENCIA|SEROPOSITIV|RETROVIRUS|CANCER|NEOPLASIA|TUMOR(ES)? \(?MALIGN|METASTASI|HODGKIN|BLASTOMA|SEMINOMA|'
+                          r'\bCA\.? (DE )?(MAMA|TIROIDES|PROSTATA|COLON|CERVIX|CUELLO|OVARIO|PIEL|GASTRICO)\b|CARCINOMA|LEUCEMIA|LINFOMA|MELANOMA|SARCOMA|MIELOMA')
 _NO_ES_DX = re.compile(r'ADULTO SANO|PACIENTE SANO|^SANO$|SIN HALLAZGOS|^NINGUN|^NO APLICA')
 _NORMAL = re.compile(r'\bNORMAL(ES)?\b')
 _ENFERMEDAD = re.compile(r'(ITIS|OSIS|OPIA|ISMO|ALGIA|ACUSIA|PATIA|EMIA|OMETROPIA|SINDROME|TRASTORNO|HIPERTENSION|DIABETES|SOBREPESO|OBESIDAD|\bASMA|'
@@ -753,7 +754,8 @@ def grupo_concepto(valor):
         return 'aplazado'
     if 'DETERIORO' in c:  # no habla de la aptitud para el cargo: es el de egreso y de algunos periódicos
         return 'deterioro' if c.startswith('NO PRESENTA DETERIORO') else 'otro'
-    if re.search('RESTRICCION|RECOMENDACION', re.sub(r'\b(SIN|NI|NO PRESENTA|NO REQUIERE) (RESTRICCION|RECOMENDACION)', '', c)) or 'AJUSTES RAZONABLES' in c:
+    negado = r'\b(SIN|NI|NO (PRESENTA|REQUIERE|TIENE))( NINGUNA)? (RESTRICCION|RECOMENDACION)(ES)?( [YO] (RESTRICCION|RECOMENDACION)(ES)?$)?'
+    if re.search('RESTRICCION|RECOMENDACION', re.sub(negado, '', c)) or 'AJUSTES RAZONABLES' in c:
         return 'con'
     return 'sin' if re.match(r'(APT[OA]|ELEGIBLE|PUEDE|EXAMEN PERIODICO\. PUEDE)\b', c) else 'otro'
 
@@ -803,13 +805,13 @@ def conceptos_medicos(personas):
 
 def _frecuencia(valor):
     t = plano(valor)
-    for inicio, clave in (('NUNCA', 'nunca'), ('OCASIONAL', 'ocasional'), ('+', '3+'), ('MAS DE', '3+'), ('DOS O MAS', '3+'), ('1 ', '1'), ('2 ', '2')):
+    for inicio, clave in (('NUNCA', 'nunca'), ('OCASIONAL', 'ocasional'), ('+', '2+'), ('MAS DE', '2+'), ('DOS O MAS', '2+'), ('1 ', '1'), ('2 ', '2+')):
         if t.startswith(inicio):
             return clave
     return None
 
 
-FRECUENCIAS = [('nunca', 'Nunca'), ('ocasional', 'Ocasionalmente'), ('1', '1 día a la semana'), ('2', '2 días a la semana'), ('3+', 'Más de 2 días a la semana')]
+FRECUENCIAS = [('nunca', 'Nunca'), ('ocasional', 'Ocasionalmente'), ('1', '1 día a la semana'), ('2+', '2 o más días a la semana')]
 
 
 def habitos(personas):
@@ -824,13 +826,19 @@ def habitos(personas):
     return salida
 
 
+def _casi_todos(personas, columna):
+    con = [p['form'] for p in personas if _contesto(p['form'], columna)]
+    return len(con) >= MINIMO_GRUPO and len(con) - sum(1 for f in con if es_si(f.get(columna))) < MINIMO_CASOS
+
+
 def por_vigilar(personas):
     """Por sistema, quiénes refieren algún síntoma, antecedente o hábito. No se cruza con los diagnósticos: la resta diría
-    quiénes no tienen uno. Solo suma preguntas con cifra publicable, para que el total no delate una que se reservó."""
+    quiénes no tienen uno. Solo suma preguntas con cifra publicable, para que el total no delate una que se reservó; y si
+    la reservada es porque casi todos dijeron que sí, el sistema no lleva cifra: sin ella saldría muy por debajo de la real."""
     filas, ocultos = [], False
     for sid, columnas in PREGUNTAS_SISTEMA.items():
         visibles = [c for c in columnas if _pct_si(personas, c)]
-        valor = _pct_si(personas, *visibles) if visibles else None
+        valor = _pct_si(personas, *visibles) if visibles and not any(_casi_todos(personas, c) for c in columnas) else None
         if valor:
             filas.append({'id': sid, 'nombre': NOMBRE_SISTEMA[sid], 'porcentaje': valor})
         else:
@@ -1065,7 +1073,7 @@ def _analisis(r):
         a.append('Hay diagnósticos o pruebas alteradas cuya frecuencia no se publica porque permitiría identificar a las personas.')
     seguir = [f for f in r['por_vigilar'] if f['porcentaje'] is not None and f['porcentaje'] >= PREVALENCIA_RELEVANTE][:2]
     if seguir:
-        a.append('Hay trabajadores que refieren síntomas o antecedentes y conviene dirigir a ellos la prevención: ' +
+        a.append('Hay trabajadores que refieren síntomas, antecedentes o hábitos y conviene dirigir a ellos la prevención: ' +
                  ' y '.join(f"{f['nombre'].lower()} ({fmt(f['porcentaje'])} de quienes respondieron)" for f in seguir) + '.')
     a += _analisis_psicologico(r)
     a.append('Estos resultados describen asociaciones en la población evaluada; no establecen el origen laboral de ninguna condición.')
@@ -1203,7 +1211,7 @@ def graficos(distribuciones, r):
         agregar(p['id'], f"el resultado del tamizaje psicológico «{p['nombre']}» (no es un diagnóstico)", p['filas'])
     agregar('diagnosticos', 'los diagnósticos más comunes', r['diagnosticos'])
     agregar('sve', 'los trabajadores con hallazgos por sistema en vigilancia', r['sve'])
-    agregar('porVigilar', 'los trabajadores que refieren síntomas o antecedentes de cada sistema, a quienes conviene dirigir la prevención', r['por_vigilar'])
+    agregar('porVigilar', 'los trabajadores que refieren síntomas, antecedentes o hábitos de cada sistema, a quienes conviene dirigir la prevención', r['por_vigilar'])
     return salida
 
 

@@ -658,7 +658,8 @@ def test_la_ia_no_niega_diagnosticos(texto, mal):
     ('PRESENTA RESTRICCIONES MÉDICO-LABORALES ACTUALMENTE INCOMPATIBLES CON LAS EXIGENCIAS DEL CARGO EVALUADO.', 'incompatible'),
     ('CONCEPTO PENDIENTE POR VALORACIÓN MÉDICA COMPLEMENTARIA.', 'aplazado'), ('NO PRESENTA DETERIORO FÍSICO POR ACTIVIDAD LABORAL', 'deterioro'), ('PRESENTA DETERIORO', 'otro'),
     ('REINTEGRO SATISFACTORIO CON RECOMENDACIONES', 'con'), ('NO ES APTO', 'incompatible'), ('APLAZADA', 'aplazado'),
-    ('APTO SIN RESTRICCIONES NI RECOMENDACIONES', 'sin'), ('APTO PARA EL CARGO RECOMENDACIONES MÉDICO-LABORALES.', 'con'), ('', None), (None, None)])
+    ('APTO SIN RESTRICCIONES NI RECOMENDACIONES', 'sin'), ('APTO SIN RECOMENDACIONES Y RESTRICCIONES', 'sin'), ('APTO, NO TIENE RESTRICCIONES', 'sin'),
+    ('APTO SIN NINGUNA RESTRICCION', 'sin'), ('APTO SIN RESTRICCIONES Y RECOMENDACIONES DE HIGIENE POSTURAL', 'con'), ('APTO SIN RESTRICCIONES, CON RECOMENDACIONES', 'con'), ('APTO PARA EL CARGO RECOMENDACIONES MÉDICO-LABORALES.', 'con'), ('', None), (None, None)])
 def test_grupo_concepto(texto, grupo):
     assert S.grupo_concepto(texto) == grupo
 
@@ -699,6 +700,18 @@ def test_por_vigilar_no_delata_una_pregunta_reservada():
     assert next(f for f in r['por_vigilar'] if f['id'] == 'respiratorio')['porcentaje'] == 25
 
 
+def test_por_vigilar_no_publica_una_cifra_muy_por_debajo_de_la_real():
+    # 39 de 40 con dolor de espalda (reservado) y 5 con hormigueos: 12,5 % sería falso
+    fs = [form(i, dolor_espalda='SI' if i < 39 else 'NO', hormigueos='SI' if i < 5 else 'NO', fuma='SI' if i < 10 else 'NO') for i in range(40)]
+    r = S.construir_informe(armar([historia(i) for i in range(40)], fs))['por_vigilar']
+    assert [(f['nombre'], f['porcentaje']) for f in r] == [('Respiratorio', 25), ('Otros sistemas', None)]
+
+
+@pytest.mark.parametrize('dx', ['TRASTORNO DE LA DIGESTACION', 'TUMOR BENIGNO LIPOMATOSO D179', 'HIPOACUSIA H903'])
+def test_no_oculta_lo_que_no_es_sensible(dx):
+    assert not S._DX_SENSIBLE.search(S.plano(dx))
+
+
 def test_ninguno_no_se_distingue_de_uno_o_dos():
     def familiares(infartos):
         fs = [form(i, familia_hipertension='SI' if i < 9 else 'NO', familia_diabetes='SI' if i < 8 else 'NO', familia_cancer='SI' if i < 7 else 'NO',
@@ -708,7 +721,8 @@ def test_ninguno_no_se_distingue_de_uno_o_dos():
 
 
 @pytest.mark.parametrize('dx', ['EMBARAZO CONFIRMADO Z321', 'EMBARAZO DE ALTO RIESGO', 'HIPERTENSION GESTACIONAL O13X', 'ENFERMEDAD POR VIH B24X',
-                                'INFECCION ASINTOMATICA POR VIH Z21X', 'TUMOR MALIGNO DE LA MAMA C509', 'CÁNCER DE TIROIDES'])
+                                'INFECCION ASINTOMATICA POR VIH Z21X', 'TUMOR MALIGNO DE LA MAMA C509', 'CÁNCER DE TIROIDES',
+                                'NEOPLASIA MALIGNA DE MAMA', 'CA DE MAMA', 'ENFERMEDAD DE HODGKIN', 'PACIENTE SEROPOSITIVO', 'V.I.H.', 'PREECLAMPSIA'])
 def test_diagnosticos_que_no_se_nombran_al_empleador(dx):
     r = S.construir_informe(armar([historia(i, mdDx1=dx if i < 8 else 'LUMBAGO M545' if i < 14 else '') for i in range(20)]))
     assert [f['porcentaje'] for f in r['diagnosticos']] == [30, None] and r['diagnosticos'][1]['nombre'] == 'Otros diagnósticos'
@@ -733,7 +747,7 @@ def test_habitos_y_familiares():
                familia_geneticas='SI', familia_infecciosas='SI', diagnostico_cancer='SI' if i < 6 else 'NO', embarazo='SI' if i < 6 else 'NO') for i in range(20)]
     r = S.construir_informe(armar([historia(i) for i in range(20)], fs))
     assert [h['id'] for h in r['habitos']] == ['ejercicio']  # todos respondieron «Nunca» al licor: no se publica
-    assert r['habitos'][0]['filas'] == [{'nombre': 'Ocasionalmente', 'porcentaje': 50}, {'nombre': 'Más de 2 días a la semana', 'porcentaje': 50}]
+    assert r['habitos'][0]['filas'] == [{'nombre': 'Ocasionalmente', 'porcentaje': 50}, {'nombre': '2 o más días a la semana', 'porcentaje': 50}]
     assert r['familiares'] == [{'nombre': 'Diabetes', 'porcentaje': 25}]  # las otras no se preguntaron
     assert not re.search('embaraz|genétic|infeccios|cáncer', repr(r).lower())
 
