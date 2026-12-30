@@ -40,7 +40,7 @@
         <section class="ia no-print">
             <div>
                 <h3>Recomendaciones con IA</h3>
-                <p id="estadoRecomendacionesIA">Genera la interpretación de todas las secciones. Se van completando una por una.</p>
+                <p id="estadoRecomendacionesIA">Genera las recomendaciones de cada gráfico del informe. Se van completando por grupos.</p>
                 <div id="progresoIA" class="ia-progreso hidden"><div id="progresoIARelleno"></div></div>
             </div>
             <button id="btnRecomendacionesIA" class="secundario" onclick="generarTodasLasRecomendaciones()">Generar recomendaciones con IA</button>
@@ -48,14 +48,17 @@
 
         <h2 class="parte"><b>a</b>Información sociodemográfica</h2>
         <div class="rejilla">
-            <section class="tarjeta"><h3>Sexo</h3><div id="dist-genero"></div><div id="recomendacion-genero" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Edad</h3><div id="dist-edad"></div><div id="recomendacion-edad" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Estado civil</h3><div id="dist-estadoCivil"></div><div id="recomendacion-estadoCivil" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Nivel educativo</h3><div id="dist-nivelEducativo"></div><div id="recomendacion-nivelEducativo" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Número de hijos</h3><div id="dist-hijos"></div><div id="recomendacion-hijos" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Ciudad de residencia</h3><div id="dist-ciudad"></div><div id="recomendacion-ciudad" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Profesión u oficio</h3><div id="dist-profesion"></div><div id="recomendacion-profesion" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div></section>
-            <section class="tarjeta"><h3>Estrato y personas en el hogar</h3><div id="vistaEstrato"></div><div id="vistaHogar"></div></section>
+            <section class="tarjeta" data-ia="genero"><h3>Sexo</h3><div id="dist-genero"></div></section>
+            <section class="tarjeta" data-ia="edad"><h3>Edad</h3><div id="dist-edad"></div></section>
+            <section class="tarjeta" data-ia="estadoCivil"><h3>Estado civil</h3><div id="dist-estadoCivil"></div></section>
+            <section class="tarjeta" data-ia="nivelEducativo"><h3>Nivel educativo</h3><div id="dist-nivelEducativo"></div></section>
+            <section class="tarjeta" data-ia="hijos"><h3>Número de hijos</h3><div id="dist-hijos"></div></section>
+            <section class="tarjeta" data-ia="ciudad"><h3>Ciudad de residencia</h3><div id="dist-ciudad"></div></section>
+            <section class="tarjeta" data-ia="profesion"><h3>Profesión u oficio</h3><div id="dist-profesion"></div></section>
+            
+            <section class="tarjeta" data-ia="estrato"><h3>Estrato socioeconómico</h3><div id="vistaEstrato"></div></section>
+            <section class="tarjeta" data-ia="hogar" id="tarjetaHogar"><h3>Personas en el hogar</h3><div id="vistaHogar"></div></section>
+            <div id="vistaMapas" class="ancha rejilla"></div>
         </div>
 
         <h2 class="parte"><b>b</b><b>c</b>Exposición laboral</h2>
@@ -63,14 +66,17 @@
 
         <h2 class="parte"><b>d</b>Síntomas, antecedentes y hábitos</h2>
         <div id="vistaSintomas" class="rejilla"></div>
-        <div id="recomendacion-encuestaSalud" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div>
 
         <h2 class="parte"><b>e</b>Resultados de las pruebas</h2>
         <div id="vistaPruebas" class="rejilla"></div>
+        <div id="bloquePsicologicas">
+            <h3 class="subparte">Pruebas psicológicas</h3>
+            <p class="nota">De quienes las presentaron. No reemplazan la batería de riesgo psicosocial.</p>
+            <div id="vistaPsicologicas" class="rejilla"></div>
+        </div>
 
         <h2 class="parte"><b>f</b>Diagnósticos y vigilancia por sistema</h2>
         <div id="vistaDiagnosticos" class="rejilla"></div>
-        <div id="recomendacion-diagnosticos" class="recomendacion-box hidden"><h4>Recomendaciones</h4><p class="recomendacion-text"></p></div>
 
         <h2 class="parte"><b>g</b><b>h</b>Análisis y recomendaciones</h2>
         <section class="tarjeta" id="vistaAnalisis"></section>
@@ -91,7 +97,7 @@
             <div class="rueda"><table id="tablaSVE"><thead><tr><th>Nombres</th><th>Documento</th><th>Sistema</th><th>Diagnóstico</th></tr></thead><tbody></tbody></table></div>
         </details>
         <details class="tarjeta no-print">
-            <summary>Textos fijos del informe: marco general, metodología y conceptos</summary>
+            <summary>Textos fijos del informe: marco general, marco legal, metodología y conceptos</summary>
             <div id="textosFijos"></div>
         </details>
 
@@ -142,6 +148,7 @@
                 if (!datosInforme.success) {
                     alert(datosInforme.message || datosInforme.error || 'Error al obtener los datos');
                     datosInforme = null;
+                    reiniciarRecomendaciones();
                     document.getElementById('reportContent').classList.add('hidden');
                     return;
                 }
@@ -176,6 +183,7 @@
 
             renderizarDistribuciones(datos.estadisticas);
             renderizarNorma(datos.informe);
+            ponerCajasIA();
             renderizarSVE({ pacientes: datos.interno?.seguimiento });
         }
 
@@ -184,6 +192,7 @@
             const lista = (filas, a, b) => filas.map(f => { const p = parrafo(''); p.append(elemento('strong', `${f[a]}. `), f[b]); return p; });
             document.getElementById('textosFijos').replaceChildren(
                 elemento('h4', 'Marco general'), parrafo(info.marcoGeneral.descripcion),
+                elemento('h4', 'Marco legal'), ...info.marcoLegal.flatMap(g => [parrafo(g.grupo), ...lista(g.normas, 0, 1)]),
                 elemento('h4', 'Objetivos'), ...info.objetivos.map(o => parrafo(o.titulo)),
                 elemento('h4', 'Metodología'), parrafo(info.metodologia.descripcion), ...lista(info.metodologia.pruebas, 'nombre', 'descripcion'),
                 elemento('h4', 'Conceptos médicos'), ...lista(info.conceptosMedicos, 'concepto', 'descripcion'));
@@ -238,11 +247,32 @@
             return rueda;
         }
 
-        function tarjeta(titulo, nota, contenido, clase = '') {
+        /** Mapa de calor de localidades o comunas, con la lista al lado. Los números del mapa son los de la lista. */
+        function mapaZonas(m) {
+            const svg = (tipo, atributos, texto) => {
+                const el = document.createElementNS('http://www.w3.org/2000/svg', tipo);
+                Object.entries(atributos).forEach(([k, v]) => el.setAttribute(k, v));
+                if (texto !== undefined) el.textContent = texto;
+                return el;
+            };
+            const dibujo = svg('svg', { viewBox: `-6 -6 ${m.ancho + 12} ${m.alto + 12}`, class: 'zonas', role: 'img', 'aria-label': `Mapa de ${m.ciudad} por ${m.etiqueta}` });
+            m.zonas.forEach(z => {
+                const zona = svg('path', { d: z.d, class: `tono-${z.tono}` });
+                zona.append(svg('title', {}, `${z.nombre}: ${z.porcentaje === null ? 'sin datos suficientes para mostrarla' : pctTexto(z.porcentaje)}`));
+                dibujo.append(zona);
+            });
+            m.zonas.filter(z => z.puesto).forEach(z => dibujo.append(svg('text', { x: z.x, y: z.y + 12, class: z.tono >= 4 ? 'claro' : '' }, z.puesto)));
+            const caja = elemento('div', undefined, 'mapa');
+            caja.append(dibujo, barras(m.filas));
+            return caja;
+        }
+
+        function tarjeta(titulo, nota, contenido, clase = '', ia = '') {
             const s = elemento('section', undefined, `tarjeta ${clase}`);
             s.append(elemento('h3', titulo));
             if (nota) s.append(elemento('p', nota, 'nota'));
             s.append(contenido);
+            if (ia) s.dataset.ia = ia; // qué recomendación de IA le toca (ver ponerCajasIA)
             return s;
         }
 
@@ -274,32 +304,37 @@
             document.querySelectorAll('.completar').forEach(x => x.classList.toggle('hidden', !n.detalle));
             if (!n.detalle) {
                 ['vistaEstrato', 'vistaExposicion', 'vistaSintomas', 'vistaPruebas', 'vistaDiagnosticos', 'vistaAnalisis'].forEach(id => poner(id, aviso(n.limitaciones[0])));
-                poner('vistaHogar');
+                ['tarjetaHogar', 'vistaMapas', 'bloquePsicologicas'].forEach(id => document.getElementById(id).classList.add('hidden'));
                 return;
             }
-            poner('vistaEstrato', n.hay_estrato ? barras(n.estrato) : aviso('El estrato no se preguntó en este período.'));
-            poner('vistaHogar', ...(n.hay_hogar ? [elemento('h4', 'Personas en el hogar'), barras(n.hogar)] : []));
-            const porCargo = (titulo, nota, columnas) => tarjeta(titulo, nota,
-                calor(['Cargo', ...columnas.map(c => c[0])], n.por_cargo.map(c => [c.cargo, ...columnas.map(k => c[k[1]])])), 'ancha');
+            poner('vistaEstrato', n.hay_estrato ? barras(n.estrato) : aviso('No hay datos del estrato en este período.'), ...(n.estrato_nota ? [elemento('p', n.estrato_nota, 'nota')] : []));
+            poner('vistaMapas', ...n.mapas.map(m => tarjeta(`Dónde viven en ${m.ciudad}, por ${m.etiqueta}`,
+                `Ubicados por su dirección en ${m.ciudad}: ${pctTexto(m.cobertura)} de los evaluados. Sin color: sin datos suficientes para mostrar la zona. Un tono más oscuro indica más personas.`, mapaZonas(m), n.mapas.length === 1 ? 'ancha' : '', `mapa${m.id}`)));
+            document.getElementById('tarjetaHogar').classList.toggle('hidden', !n.hay_hogar);
+            document.getElementById('vistaMapas').classList.toggle('hidden', !n.mapas.length);
+            document.getElementById('bloquePsicologicas').classList.toggle('hidden', !n.psicologicas.length);
+            poner('vistaHogar', barras(n.hogar));
+            const porCargo = (titulo, nota, columnas, ia) => tarjeta(titulo, nota,
+                calor(['Cargo', ...columnas.map(c => c[0])], n.por_cargo.map(c => [c.cargo, ...columnas.map(k => c[k[1]])])), 'ancha', ia);
             poner('vistaExposicion',
-                tarjeta('Trabajos anteriores', n.evento_texto, n.hay_antecedentes ? barras(n.antecedentes) : aviso('Los riesgos no se registraron en este período.')),
-                tarjeta('Cargo actual, según los trabajadores', '', n.hay_exposicion ? barras(n.exposicion) : aviso('No se registró en este período. Puedes escribir los peligros por cargo en «Para completar el informe».')),
+                tarjeta('Trabajos anteriores', n.evento_texto, n.hay_antecedentes ? barras(n.antecedentes) : aviso('Los riesgos no se registraron en este período.'), '', 'antecedentes'),
+                tarjeta('Cargo actual, según los trabajadores', '', n.hay_exposicion ? barras(n.exposicion) : aviso('No se registró en este período. Puedes escribir los peligros por cargo en «Para completar el informe».'), '', 'exposicion'),
                 ...(n.hay_exposicion ? [tarjeta('Riesgos que señala cada cargo', '', calor(['Cargo', ...RIESGOS.map(r => r[0])],
-                    n.por_cargo.map(c => [c.cargo, ...RIESGOS.map(r => c.riesgos[r[1]] ?? null)])), 'ancha')] : []),
+                    n.por_cargo.map(c => [c.cargo, ...RIESGOS.map(r => c.riesgos[r[1]] ?? null)])), 'ancha', 'riesgosCargo')] : []),
                 porCargo('Síntomas por cargo', '«—»: menos de 3 casos, pocas respuestas o una cifra reservada para no identificar a nadie.',
-                    [['Población', 'poblacion'], ['Espalda u hormigueos', 'sintoma_osteo'], ['Molestia por ruido', 'sintoma_ruido'], ['Problemas de sueño', 'sintoma_sueno']]),
-                porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo'], ['Con algún diagnóstico', 'dx']]));
-            poner('vistaSintomas', tarjeta('Síntomas', '', n.sintomas.length ? barras(n.sintomas) : aviso('No hay respuestas suficientes, o nadie los reportó.')),
-                tarjeta('Antecedentes y hábitos', '', barras(n.condiciones)));
-            poner('vistaPruebas', ...(n.pruebas.length
-                ? n.pruebas.map(p => {
-                    const t = tarjeta(p.nombre, `Con resultado: ${pctTexto(p.cobertura)} de los evaluados`,
-                        p.filas.length ? barras(p.filas) : aviso('No se publica: la cifra permitiría identificar a las personas.'));
-                    if (p.nota) t.append(elemento('p', p.nota, 'nota'));
-                    return t;
-                })
-                : [aviso('No hay pruebas con resultados suficientes.')]));
-            poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos)), tarjeta('Vigilancia por sistema', '', barras(n.sve)));
+                    [['Población', 'poblacion'], ['Espalda u hormigueos', 'sintoma_osteo'], ['Molestia por ruido', 'sintoma_ruido'], ['Problemas de sueño', 'sintoma_sueno']], 'sintomasCargo'),
+                porCargo('Hallazgos objetivos por cargo', '', [['Audiometría alterada', 'audio'], ['Visión alterada', 'visual'], ['Diagnóstico osteomuscular', 'dx_osteo'], ['Con algún diagnóstico', 'dx']], 'hallazgosCargo'));
+            poner('vistaSintomas', tarjeta('Síntomas', '', n.sintomas.length ? barras(n.sintomas) : aviso('No hay respuestas suficientes, o nadie los reportó.'), '', 'sintomas'),
+                tarjeta('Antecedentes y hábitos', '', barras(n.condiciones), '', 'condiciones'));
+            const prueba = p => {
+                const t = tarjeta(p.nombre, `Con resultado: ${pctTexto(p.cobertura)} de los evaluados`, p.filas.length ? barras(p.filas)
+                    : p.vacio ? aviso(p.vacio) : aviso('No se publica: la cifra permitiría identificar a las personas.'), '', p.id);
+                if (p.nota) t.append(elemento('p', p.nota, 'nota'));
+                return t;
+            };
+            poner('vistaPruebas', ...(n.pruebas.length ? n.pruebas.map(prueba) : [aviso('No hay pruebas con resultados suficientes.')]));
+            poner('vistaPsicologicas', ...n.psicologicas.map(prueba));
+            poner('vistaDiagnosticos', tarjeta('Diagnósticos', '', barras(n.diagnosticos), '', 'diagnosticos'), tarjeta('Vigilancia por sistema', '', barras(n.sve), '', 'sve'));
             poner('vistaAnalisis', ...n.analisis.map(x => elemento('p', x)), elemento('h4', 'Recomendaciones'),
                 ...n.recomendaciones.map(x => { const p = elemento('p'); p.append(elemento('strong', `${x.motivo}. `), x.texto); return p; }),
                 ...n.limitaciones.map(aviso));
@@ -413,14 +448,30 @@
 
         // ============================================
         // Recomendaciones con IA
-        // Un solo botón genera todas las secciones en secuencia (una llamada a la vez),
-        // con reintentos, para no saturar OpenAI ni el servidor.
+        // Un solo botón genera las de todos los gráficos, por tandas y con reintentos. Qué gráficos hay lo dice el
+        // servidor (tiposIA): depende de lo que se pueda publicar de esa empresa.
         // ============================================
-        const TIPOS_RECOMENDACION = ['genero', 'edad', 'estadoCivil', 'nivelEducativo', 'hijos', 'ciudad', 'profesion', 'encuestaSalud', 'diagnosticos'];
+        const TANDA = 5; // máximo del servidor: MAX_TIPOS_IA
         const INTENTOS_RECOMENDACION = 3;
+        let tiposIA = [];
         let recomendacionesIA = {};  // tipo -> texto generado (lo que se envía al PDF)
         let generandoRecomendaciones = false;
+        let motivoFalloIA = '';
         let ejecucionRecomendaciones = 0;  // cambia al cargar otro informe: invalida la generación en curso
+
+        /** Una caja al final de cada tarjeta que tiene gráfico con recomendación. */
+        function ponerCajasIA() {
+            document.querySelectorAll('.recomendacion-box').forEach(x => x.remove());
+            tiposIA = (datosInforme.tiposIA || []).filter(tipo => {
+                const lugar = document.querySelector(`[data-ia="${tipo}"]`);
+                if (!lugar) return false;
+                const caja = elemento('div', undefined, 'recomendacion-box hidden');
+                caja.id = `recomendacion-${tipo}`;
+                caja.append(elemento('h4', 'Recomendaciones'), elemento('p', '', 'recomendacion-text'));
+                lugar.append(caja);
+                return true;
+            });
+        }
 
         function mostrarEstadoRecomendacion(tipo, texto, clase) {
             const box = document.getElementById(`recomendacion-${tipo}`);
@@ -432,35 +483,30 @@
 
         const esperar = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-        async function pedirRecomendacion(tipo) {
-            let ultimoError = '';
+        /** Pide una tanda: { tipo: texto } con las que salieron bien. Reintenta solo las que faltan. */
+        async function pedirRecomendaciones(tipos) {
+            const { codEmpresa, fechaInicio, fechaFin } = datosInforme;
+            const listas = {};
+            motivoFalloIA = '';
             for (let intento = 1; intento <= INTENTOS_RECOMENDACION; intento++) {
+                const faltan = tipos.filter(t => !listas[t]);
+                if (!faltan.length) break;
+                if (intento > 1) await esperar(3000 * (intento - 1));
                 try {
                     const response = await fetch('/api/informe-recomendaciones-ia', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            tipo: tipo,
-                            codEmpresa: datosInforme.codEmpresa,
-                            fechaInicio: datosInforme.fechaInicio,
-                            fechaFin: datosInforme.fechaFin
-                        })
+                        body: JSON.stringify({ tipos: faltan, codEmpresa, fechaInicio, fechaFin })
                     });
-                    const result = await response.json();
-                    const contenido = (result.recomendacion || '').replace(/\*\*/g, '').trim();
-                    if (response.status === 401) { location.href = '/informes/entrar'; return ''; }
-                    if (result.success && (contenido || result.sinDatos)) return contenido;
-                    ultimoError = result.error || `HTTP ${response.status}`;
+                    if (response.status === 401) { location.href = '/informes/entrar'; return listas; }
+                    const result = await response.json(); // falla con respuestas que no son JSON (el servidor tardó demasiado)
+                    Object.entries(result.recomendaciones || {}).forEach(([t, texto]) => { listas[t] = texto.replace(/\*\*/g, '').trim(); });
+                    if ([400, 403, 503].includes(response.status)) { motivoFalloIA = result.error || ''; break; } // repetir no lo arregla
                 } catch (error) {
-                    ultimoError = error.message;  // incluye respuestas no-JSON (timeout del servidor)
-                }
-                console.warn(`Recomendación ${tipo}: intento ${intento} falló (${ultimoError})`);
-                if (intento < INTENTOS_RECOMENDACION) {
-                    mostrarEstadoRecomendacion(tipo, `Reintentando (${intento + 1} de ${INTENTOS_RECOMENDACION})…`, 'recomendacion-pendiente');
-                    await esperar(3000 * intento);
+                    console.warn(`Recomendaciones: intento ${intento} falló (${error.message})`);
                 }
             }
-            throw new Error(ultimoError);
+            return listas;
         }
 
         function actualizarProgresoIA(hechas, total) {
@@ -480,9 +526,9 @@
             }
 
             // Si faltan secciones, solo se piden esas; si ya están todas, se regeneran todas
-            let tipos = TIPOS_RECOMENDACION.filter(tipo => !recomendacionesIA[tipo]);
+            let tipos = tiposIA.filter(tipo => !recomendacionesIA[tipo]);
             if (tipos.length === 0) {
-                tipos = [...TIPOS_RECOMENDACION];
+                tipos = [...tiposIA];
                 recomendacionesIA = {};
             }
 
@@ -497,23 +543,23 @@
             tipos.forEach(tipo => mostrarEstadoRecomendacion(tipo, 'En espera…', 'recomendacion-pendiente'));
 
             const fallidas = [];
-            for (let i = 0; i < tipos.length; i++) {
-                const tipo = tipos[i];
-                btn.innerHTML = `<span class="loading-spinner"></span> Generando ${i + 1} de ${tipos.length}…`;
-                estado.textContent = `Generando la sección ${i + 1} de ${tipos.length}. Puedes seguir revisando el informe mientras tanto.`;
+            for (let i = 0; i < tipos.length; i += TANDA) {
+                const tanda = tipos.slice(i, i + TANDA);
+                btn.innerHTML = `<span class="loading-spinner"></span> ${i} de ${tipos.length} listas…`;
+                estado.textContent = `Generando la recomendación de cada gráfico: ${i} de ${tipos.length} listas. Puedes seguir revisando el informe mientras tanto.`;
                 actualizarProgresoIA(i, tipos.length);
-                mostrarEstadoRecomendacion(tipo, 'Analizando datos y generando recomendaciones…', 'recomendacion-pendiente');
-
-                try {
-                    const texto = await pedirRecomendacion(tipo);
-                    if (ejecucion !== ejecucionRecomendaciones) return;
-                    recomendacionesIA[tipo] = texto || ' ';
-                    mostrarEstadoRecomendacion(tipo, texto || 'No hay cifras publicables para recomendar en esta sección.');
-                } catch (error) {
-                    if (ejecucion !== ejecucionRecomendaciones) return;
-                    fallidas.push(tipo);
-                    mostrarEstadoRecomendacion(tipo, 'No se pudo generar esta recomendación. Presiona «Reintentar faltantes» para intentarlo de nuevo.', 'recomendacion-fallida');
-                }
+                tanda.forEach(tipo => mostrarEstadoRecomendacion(tipo, 'Generando…', 'recomendacion-pendiente'));
+                const listas = await pedirRecomendaciones(tanda);
+                if (ejecucion !== ejecucionRecomendaciones) return;
+                tanda.forEach(tipo => {
+                    if (listas[tipo]) {
+                        recomendacionesIA[tipo] = listas[tipo];
+                        mostrarEstadoRecomendacion(tipo, listas[tipo]);
+                    } else {
+                        fallidas.push(tipo);
+                        mostrarEstadoRecomendacion(tipo, 'No se pudo generar esta recomendación. Presiona «Reintentar faltantes» para intentarlo de nuevo.', 'recomendacion-fallida');
+                    }
+                });
             }
 
             actualizarProgresoIA(tipos.length, tipos.length);
@@ -523,7 +569,7 @@
 
             if (fallidas.length) {
                 btn.textContent = `Reintentar faltantes (${fallidas.length})`;
-                estado.textContent = `${TIPOS_RECOMENDACION.length - fallidas.length} de ${TIPOS_RECOMENDACION.length} recomendaciones listas. Las faltantes no se incluirán en el PDF hasta que se generen.`;
+                estado.textContent = `${tiposIA.length - fallidas.length} de ${tiposIA.length} recomendaciones listas. Las faltantes no se incluirán en el PDF hasta que se generen.${motivoFalloIA ? ` ${motivoFalloIA}` : ''}`;
             } else {
                 btn.textContent = 'Volver a generar todas';
                 estado.textContent = 'Todas las recomendaciones están listas y se incluirán en el PDF.';
@@ -537,13 +583,8 @@
             recomendacionesIA = {};
             document.getElementById('btnRecomendacionesIA').disabled = false;
             document.getElementById('btnPDF').disabled = false;
-            TIPOS_RECOMENDACION.forEach(tipo => {
-                const box = document.getElementById(`recomendacion-${tipo}`);
-                box.classList.add('hidden');
-                box.querySelector('.recomendacion-text').textContent = '';
-            });
             document.getElementById('btnRecomendacionesIA').textContent = 'Generar recomendaciones con IA';
-            document.getElementById('estadoRecomendacionesIA').textContent = 'Genera la interpretación de todas las secciones. Se van completando una por una.';
+            document.getElementById('estadoRecomendacionesIA').textContent = 'Genera las recomendaciones de cada gráfico del informe. Se van completando por grupos.';
             document.getElementById('progresoIA').classList.add('hidden');
             document.getElementById('progresoIARelleno').style.width = '0';
         }

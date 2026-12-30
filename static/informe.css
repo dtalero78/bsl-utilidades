@@ -43,12 +43,17 @@ button:disabled { opacity: .55; cursor: default; }
 .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 20px 22px; }
 .tarjeta h3 { font-size: 17px; } .tarjeta h4 { font-size: 16px; margin: 20px 0 6px; }
 .tarjeta > p + p { margin-top: 10px; }
+.subparte { font-size: 19px; color: var(--noche); margin-top: 28px; } .subparte + .nota { margin-bottom: 14px; }
 .nota { font-size: 14px; color: var(--suave); margin-top: 2px; }
 .aviso { background: #fdf6e7; color: #5b4713; border-radius: 10px; padding: 10px 14px; font-size: 15px; margin-top: 12px; }
 .barras { display: grid; gap: 12px; margin-top: 14px; }
 .fila-barra { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; font-size: 15px; line-height: 1.35; }
 .fila-barra span { overflow-wrap: anywhere; } .fila-barra strong { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .fila-barra small { font-size: 13px; font-weight: 400; color: var(--suave); margin-right: 10px; }
 .pista { grid-column: 1 / -1; height: 8px; margin-top: 5px; background: var(--pista); border-radius: 0 4px 4px 0; } .pista i { display: block; height: 100%; background: var(--azul); border-radius: 0 4px 4px 0; }
+.mapa { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: center; margin-top: 14px; }
+.zonas { width: 100%; max-height: 460px; } .zonas path { stroke: #fff; stroke-width: 4; stroke-linejoin: round; } .zonas path:hover { stroke: var(--noche); }
+.zonas text { font: 700 36px Figtree, sans-serif; text-anchor: middle; fill: var(--noche); pointer-events: none; } .zonas .claro { fill: #fff; }
+.tono-0 { fill: #eef2f4; } .tono-1 { fill: #cfe3ec; } .tono-2 { fill: #9cc5d6; } .tono-3 { fill: #62a2bc; } .tono-4 { fill: #2a7f9f; } .tono-5 { fill: #00526f; }
 .rueda { overflow-x: auto; margin-top: 12px; }
 table { width: 100%; font-size: 15px; border-collapse: collapse; } th { text-align: left; font-weight: 600; } td, th { padding: 9px 10px; }
 #tablaSVE td { border-top: 1px solid var(--linea); }

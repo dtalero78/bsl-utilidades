@@ -257,7 +257,7 @@ def un_caso_entre_25():
 
 def test_un_solo_enfermo_no_se_puede_ubicar():
     r = S.construir_informe(armar(*un_caso_entre_25()))
-    assert r['evento_laboral'] is None and r['sin_diagnostico'] is None
+    assert r['evento_laboral'] is None
     for c in r['por_cargo']:
         assert all(c[k] is None for k in ('sintoma_ruido', 'dx', 'audio')), c
     assert next(p for p in r['pruebas'] if p['nombre'] == 'Audiometría')['filas'] == []
@@ -349,7 +349,7 @@ def test_restricciones_de_la_cuenta(app, con_datos, monkeypatch, cuenta, ok):
     assert c.get('/api/informe-condiciones-salud', query_string=PERIODO).status_code == (200 if ok else 403)
     if not ok:
         assert c.post('/api/generar-pdf-informe', json=PERIODO).status_code == 403
-        assert c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipo': 'edad'}).status_code == 403
+        assert c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipos': ['edad']}).status_code == 403
 
 
 def test_a_la_ia_no_le_llega_texto_de_una_persona(app, con_datos, monkeypatch):
@@ -359,9 +359,16 @@ def test_a_la_ia_no_le_llega_texto_de_una_persona(app, con_datos, monkeypatch):
     monkeypatch.setattr(app, 'openai_client', object())
     monkeypatch.setattr(app, 'call_openai', lambda p, *a: pedidos.append(p) or {'success': True, 'content': 'Pausas activas.'})
     c = cliente(app)
-    for tipo in app.TIPOS_RECOMENDACION:
-        r = c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipo': tipo, 'datos': [{'nombre': 'INYECTADO', 'porcentaje': 1}]})
-        assert r.status_code == 200 and r.json['success'], tipo
+    tipos = c.get('/api/informe-condiciones-salud', query_string=PERIODO).json['tiposIA']
+    assert {'genero', 'estrato', 'hogar', 'antecedentes', 'exposicion', 'riesgosCargo', 'sintomas', 'audiometria', 'diagnosticos', 'sve'} <= set(tipos)
+    for i in range(0, len(tipos), app.MAX_TIPOS_IA):
+        tanda = tipos[i:i + app.MAX_TIPOS_IA]
+        r = c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipos': tanda, 'datos': [{'nombre': 'INYECTADO', 'porcentaje': 1}]})
+        assert r.status_code == 200 and set(r.json['recomendaciones']) == set(tanda) and r.json['fallidas'] == []
+    assert len(pedidos) == len(tipos)
+    for malo in (None, [], ['edad'] * 7, 'edad', [1]):
+        assert c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipos': malo}).status_code == 400
+    assert c.post('/api/informe-recomendaciones-ia', json={**PERIODO, 'tipos': ['inventado']}).json['recomendaciones'] == {}
     assert 'CALLE' not in ''.join(pedidos) and 'INYECTADO' not in ''.join(pedidos) and 'Cali' in ''.join(pedidos)
 
 
@@ -460,3 +467,154 @@ def test_editar_un_formulario_que_no_es_de_bsl(app, monkeypatch):
     monkeypatch.setattr(app.requests, 'post', lambda *a, **k: pytest.fail('no debía sincronizar'))
     assert cliente(app).post('/api/actualizar-formulario', json={'id': 1, 'wix_id': 'a', 'cargo': 'X'}).status_code == 404
     assert "tenant_id = 'bsl'" in consultas[0]
+
+
+# ---------------------------------------------------------------- estrato estimado y mapa de residencia
+
+def _con_lugar(n, **por_persona):
+    """n personas; por_persona[campo] es una función del índice."""
+    return S.preparar_personas([historia(i) for i in range(n)],
+                               [form(i, **{c: f(i) for c, f in por_persona.items()}) for i in range(n)], [], [], [], [])
+
+
+def test_el_estrato_que_respondio_manda_sobre_el_estimado():
+    r = S.construir_informe(_con_lugar(20, estrato=lambda i: 2 if i < 10 else None, estrato_deducido=lambda i: 5))
+    assert {f['nombre']: f['porcentaje'] for f in r['estrato']} == {'Estrato 2': 50, 'Estrato 5': 50}
+    assert r['estrato_nota'].startswith('Lo que respondió') and any('estimación' in x for x in r['limitaciones'])
+    solo = S.construir_informe(_con_lugar(20, estrato_deducido=lambda i: 3))
+    assert solo['estrato_nota'].startswith('Estimado') and solo['hay_estrato']
+    dicho = S.construir_informe(_con_lugar(20, estrato=lambda i: '3', estrato_deducido=lambda i: 5))
+    assert dicho['estrato_nota'] == '' and not any('estimación' in x for x in dicho['limitaciones'])
+
+
+def test_el_mapa_no_delata_zonas_con_una_o_dos_personas():
+    donde = ['SUBA'] * 20 + ['KENNEDY'] * 8 + ['BOSA'] * 2 + ['USME']
+    r = S.construir_informe(_con_lugar(31, zona_ciudad=lambda i: 'BOGOTA', localidad=lambda i: donde[i]))
+    m = r['mapas'][0]
+    assert [f['nombre'] for f in m['filas']] == ['1. Suba', '2. Kennedy', 'Otras localidades']
+    z = {x['nombre']: x for x in m['zonas']}
+    # Bosa (2) y Usme (1) salen idénticas a Usaquén (nadie)
+    for n in ('Bosa', 'Usme'):
+        assert {k: z[n][k] for k in ('porcentaje', 'tono', 'puesto')} == {k: z['Usaquén'][k] for k in ('porcentaje', 'tono', 'puesto')}
+    assert z['Suba']['tono'] == 5 and round(sum(f['porcentaje'] for f in m['filas'])) == 100
+
+
+def test_una_sola_persona_en_una_zona_arrastra_a_la_siguiente():
+    donde = ['SUBA'] * 20 + ['KENNEDY'] * 8 + ['USME']
+    m = S.construir_informe(_con_lugar(29, zona_ciudad=lambda i: 'BOGOTA', localidad=lambda i: donde[i]))['mapas'][0]
+    assert [f['nombre'] for f in m['filas']] == ['1. Suba', 'Otras localidades']
+
+
+def test_sin_suficientes_ubicados_no_hay_mapa():
+    assert S.construir_informe(_con_lugar(100, zona_ciudad=lambda i: 'BOGOTA' if i < 19 else None, localidad=lambda i: 'SUBA'))['mapas'] == []
+    assert S.construir_informe(_con_lugar(30, zona_ciudad=lambda i: 'CIUDAD_NUEVA', localidad=lambda i: 'X'))['mapas'] == []
+    assert S.construir_informe(_con_lugar(4))['mapas'] == []
+
+
+# Mismo reparto en otra ciudad: con pocas zonas, «Otras» y los blancos del mapa dejaban saber que en una vivían 1 o 2
+@pytest.mark.parametrize('ciudad,reparto', [('SOACHA', [15, 10, 7, 5, 2, 1]), ('SANTA_MARTA', [17, 2, 1]), ('SOACHA', [3, 3, 3, 2, 1, 8]), ('BOGOTA', [20, 8, 2, 1])])
+def test_el_mapa_no_deja_deducir_zonas_en_blanco(ciudad, reparto):
+    S.mapas_de_residencia([])
+    zonas = [z['id'] for z in S._ZONAS[ciudad]['zonas'] if z['id']]
+    donde = [z for z, n in zip(zonas, reparto) for _ in range(n)]
+    mapas = S.construir_informe(_con_lugar(len(donde), zona_ciudad=lambda i: ciudad, localidad=lambda i: donde[i]))['mapas']
+    for m in mapas:
+        visibles = sum(1 for z in S._ZONAS[ciudad]['zonas'] if any(f['nombre'].split('. ', 1)[-1].startswith(z['nombre'] or '¬') for f in m['filas']))
+        blancos = len(S._ZONAS[ciudad]['zonas']) - visibles
+        otras = round(sum(f['porcentaje'] for f in m['filas'] if f.get('sinDato')) * len(donde) / 100)
+        assert otras == 0 or not 2 * blancos - 1 <= otras <= 2 * blancos
+        assert sum(f['porcentaje'] for f in m['filas']) == pytest.approx(100)
+
+
+# ------------------------------------------------------------ pruebas psicológicas
+
+def scl(i, **altas):
+    return {'orden_id': f'o{i}', 'interpretacion': {**{d: 'BAJO' for d, _ in S.SCL90}, **altas}}
+
+
+def adc(i, mal=False, **k):
+    """Todo a favor (o todo en contra) en ansiedad y depresión."""
+    from adc_scoring import ANSIEDAD_ITEMS, CONGRUENCIA_ITEMS, DEPRESION_ITEMS
+    fila = {'orden_id': f'o{i}', 'cod_empresa': 'X'}
+    for items in (*ANSIEDAD_ITEMS.values(), *DEPRESION_ITEMS.values()):
+        fila.update({p: 'De acuerdo' if (d == 'DA') == mal else 'En desacuerdo' for p, d in items})
+    for items in CONGRUENCIA_ITEMS.values():
+        fila.update({p: 'De acuerdo' if d == 'DA' else 'En desacuerdo' for p, d in items if p != 'cooc37'})
+    return {**fila, **k}
+
+
+def _psico(n, scl90=(), pruebas=()):
+    return S.construir_informe(S.preparar_personas([historia(i) for i in range(n)], [form(i) for i in range(n)], [], [], [], [], scl90, pruebas))
+
+
+def test_psicologicas():
+    r = _psico(40, [scl(i, SOM='ALTO' if i < 8 else 'MEDIO', DEP='ALTO' if i < 2 else 'BAJO') for i in range(40)], [adc(i, i < 10) for i in range(40)])
+    p = {x['id']: x for x in r['psicologicas']}
+    assert list(p) == ['ansiedad', 'depresion', 'congruencia', 'scl90']
+    assert [f for f in p['ansiedad']['filas'] if f['nombre'] == 'Puntaje alto'][0]['porcentaje'] == 25
+    assert p['depresion']['filas'][-1] == {'nombre': 'Puntaje alto', 'porcentaje': 25}
+    # Depresión del SCL-90 la tienen 2: no se nombra
+    assert p['scl90']['filas'] == [{'nombre': 'Somatización (malestar físico)', 'porcentaje': 20}, {'nombre': 'Otras dimensiones', 'porcentaje': None}]
+    assert any('valoración por psicología' in x for x in r['analisis']) and any('psicología' in x['texto'] for x in r['recomendaciones'])
+    texto = repr(r).lower()
+    assert 'no apto' not in texto and 'apto' not in texto.replace('adaptado', '')
+
+
+def test_psicologicas_solo_si_se_hicieron_y_sin_senalar_a_nadie():
+    assert _psico(40)['psicologicas'] == [] and _psico(40, [scl(i) for i in range(4)], [adc(i) for i in range(4)])['psicologicas'] == []
+    uno = _psico(40, [scl(i, PSIC='ALTO' if i == 0 else 'BAJO') for i in range(40)], [adc(i, i == 0) for i in range(40)])
+    p = {x['id']: x for x in uno['psicologicas']}
+    nadie = _psico(40, [scl(i) for i in range(40)], [adc(i) for i in range(40)])
+    # Que lo tenga una persona se publica idéntico a que no lo tenga nadie
+    assert uno['psicologicas'] == nadie['psicologicas'] and uno['recomendaciones'] == nadie['recomendaciones'] and uno['analisis'] == nadie['analisis']
+    assert p['ansiedad']['filas'] == [] and p['depresion']['filas'] == [] and 'Psicoticismo' not in repr(uno)
+    assert not any('psicológicas' in x for x in uno['analisis'])
+    assert _psico(40, [scl(i) for i in range(40)])['psicologicas'][0]['filas'] == []
+
+
+def test_adc_mismos_cortes_del_certificado_y_sin_contestar():
+    assert S.perfil_adc(adc(0))['ansiedad'] == 'baja' and S.perfil_adc(adc(0, True))['depresion'] == 'alta'
+    assert S.perfil_adc({'orden_id': 'o1'}) is None
+    from adc_scoring import ANSIEDAD_ITEMS
+    media = adc(0, **{p: 'De acuerdo' if d == 'DA' else 'En desacuerdo' for items in list(ANSIEDAD_ITEMS.values())[:2] for p, d in items})
+    from adc_scoring import calcular_perfil_adc
+    puntaje = calcular_perfil_adc(media)['ansiedad']['general']['estandarizado']
+    assert 13 < puntaje <= 17  # en ese tramo SITEL tiene otro corte
+    assert S.perfil_adc(media)['ansiedad'] == 'alta' and S.perfil_adc({**media, 'cod_empresa': 'SITEL'})['ansiedad'] == 'normal'
+    assert S.perfil_scl90({'interpretacion': '{"SOM": "ALTO"}'}) is None and S.perfil_scl90({'interpretacion': None}) is None
+    assert S.perfil_scl90({**scl(0), 'sin_responder': 10}) is None and S.perfil_scl90({**scl(0), 'sin_responder': 2})
+
+
+def test_cada_grafico_lleva_su_recomendacion_en_el_pdf(app, con_datos):
+    con_datos.update(scl90=[scl(i, SOM='ALTO' if i < 8 else 'BAJO') for i in range(20)], adc=[adc(i, i < 5, **({p: 'En desacuerdo' for p in ('cofv01', 'cofv02', 'cofv03')} if i < 6 else {})) for i in range(20)])
+    tipos = cliente(app).get('/api/informe-condiciones-salud', query_string=PERIODO).json['tiposIA']
+    assert {'scl90', 'ansiedad', 'depresion', 'congruencia'} <= set(tipos)
+    marcas = {t: f'MARCA{chr(65 + i // 26)}{chr(65 + i % 26)}Z' for i, t in enumerate(tipos)}
+    texto = _texto_pdf(cliente(app).post('/api/generar-pdf-informe', json={**PERIODO, 'recomendacionesIA': {**marcas, 'inventado': 'NOSALE'}}))
+    for t, m in marcas.items():
+        assert texto.count(m) == 1, t
+    assert 'NOSALE' not in texto and 'Marco legal' in texto and 'Resolución 2764 de 2022' in texto and 'Decreto 1072 de 2015' in texto
+
+
+def test_nunca_dice_que_alguien_no_tiene_diagnostico(app, con_datos):
+    pagina = open(os.path.join(os.path.dirname(app.__file__), 'static', 'informes.html'), encoding='utf-8').read()
+    r = cliente(app).get('/api/informe-condiciones-salud', query_string=PERIODO)
+    for texto in (_texto_pdf(cliente(app).post('/api/generar-pdf-informe', json=PERIODO)), r.get_data(as_text=True), pagina):
+        assert 'no tiene un diagn' not in texto and 'sin_diagnostico' not in texto and 'No se registraron diagn' not in texto
+
+
+def test_congruencia_baja_en_todos_no_se_publica():
+    nada = {p: 'De acuerdo' if d == 'DE' else 'En desacuerdo' for k in ('familia', 'relacion', 'autocuidado')
+            for p, d in __import__('adc_scoring').CONGRUENCIA_ITEMS[f'{k}_conducta']}
+    p = _psico(5, (), [adc(i, **nada) for i in range(5)])['psicologicas']
+    assert next(x for x in p if x['id'] == 'congruencia')['filas'] == []
+
+
+@pytest.mark.parametrize('texto,mal', [('El 77 % no tiene un diagnóstico registrado.', True), ('Hay trabajadores sin diagnóstico.', True),
+                                       ('Seguir a los trabajadores con diagnóstico osteomuscular.', False),
+    ('La mayoría está sana.', True), ('El resto no presenta enfermedades.', True), ('El 60 % está libre de diagnósticos.', True),
+    ('Estos resultados no constituyen un diagnóstico.', False), ('El puntaje alto no equivale a un diagnóstico, por lo que conviene ofrecer apoyo.', False),
+    ('Informar sin divulgar los diagnósticos individuales.', False), ('No sobrecargar turnos\nPromover el diagnóstico temprano', False),
+    ('Promover hábitos sanos y alimentación sana.', False), ('No reemplaza la valoración. Revisar los diagnósticos.', False)])
+def test_la_ia_no_niega_diagnosticos(texto, mal):
+    assert S.niega_diagnosticos(texto) is mal

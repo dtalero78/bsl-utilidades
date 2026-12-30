@@ -23,6 +23,7 @@ import threading
 import locale
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 
 # Configurar locale español para fechas
 try:
@@ -10051,7 +10052,8 @@ def _calcular_informe(cod_empresa, fecha_inicio, fecha_fin):
     """Trae los datos y arma el informe. Lo usan la página y el PDF: los dos dicen lo mismo."""
     datos = informe_datos.traer(cod_empresa, fecha_inicio, fecha_fin)
     personas = informe_salud.preparar_personas(
-        datos['historias'], datos['formularios'], datos['audios'], datos['visuales'], datos['voces'], datos['laboratorios'])
+        datos['historias'], datos['formularios'], datos['audios'], datos['visuales'], datos['voces'], datos['laboratorios'],
+        datos.get('scl90', ()), datos.get('adc', ()))
     formularios = [p['form'] for p in personas]
     estadisticas = {
         'genero': contar_genero(formularios),
@@ -10093,7 +10095,8 @@ def informe_condiciones_salud():
             'totalAtenciones': len(personas), 'totalFormularios': sum(1 for p in personas if p['form']),
             'empresaInfo': {'empresa': datos['empresa'].get('empresa') or cod_empresa, 'nit': datos['empresa'].get('nit') or '',
                             'codEmpresa': cod_empresa},
-            'estadisticas': estadisticas, 'informe': informe, 'informacionTeorica': informe_salud.TEORIA,
+            'estadisticas': estadisticas, 'informe': informe,
+            'tiposIA': list(informe_salud.graficos(construir_distribuciones_pdf(estadisticas), informe)), 'informacionTeorica': informe_salud.TEORIA,
             'interno': {
                 'seguimiento': seguimiento, 'historias': datos['historias'],
                 'formularios': [{c: f.get(c) for c in informe_datos.COLUMNAS_FORMULARIO_EXCEL} for f in datos['formularios']]},
@@ -10410,8 +10413,6 @@ def generar_pdf_informe():
         if negado:
             return jsonify({'success': False, 'error': negado}), 403
         recibidas = data.get('recomendacionesIA')
-        recomendaciones_ia = {k: str(v).strip()[:6000] for k, v in recibidas.items() if k in TIPOS_RECOMENDACION} \
-            if isinstance(recibidas, dict) else {}
         exposicion_empresa = str(data.get('exposicionEmpresa') or '').strip()[:6000]
         analisis_medico = str(data.get('analisisMedico') or '').strip()[:6000]
 
@@ -10420,8 +10421,9 @@ def generar_pdf_informe():
             return jsonify({'success': False, 'error': 'No hay evaluaciones terminadas de esa empresa en ese período.'}), 404
         empresa_razon_social = datos['empresa'].get('empresa') or cod_empresa
         empresa_nit = datos['empresa'].get('nit') or ''
-        if not informe['detalle']:
-            recomendaciones_ia = {}
+        distribuciones = construir_distribuciones_pdf(estadisticas) if informe['detalle'] else None
+        publicados = informe_salud.graficos(distribuciones, informe)
+        recomendaciones_ia = {k: str(v).strip()[:3000] for k, v in recibidas.items() if k in publicados} if isinstance(recibidas, dict) else {}
         # Lo escrito a mano o por la IA no puede nombrar a nadie (art. 20)
         for donde, texto in [('los peligros por cargo', exposicion_empresa), ('el análisis del médico', analisis_medico),
                              ('las recomendaciones de IA', ' . '.join(recomendaciones_ia.values()))]:
@@ -10440,8 +10442,6 @@ def generar_pdf_informe():
                 return base64.b64encode(f.read()).decode('utf-8')
         logo_base64 = en_base64('logo-bsl.png')
         firma_reatiga_base64 = en_base64('FIRMA-JUAN134.jpeg')
-
-        distribuciones = construir_distribuciones_pdf(estadisticas) if informe['detalle'] else None
 
         # 3. Formatear fechas en español
         def formatear_fecha_espanol(fecha_str):
@@ -10567,7 +10567,8 @@ def call_openai(prompt, max_tokens=1500):
         return None
 
     try:
-        response = openai_client.chat.completions.create(
+        # Sin tope, una respuesta lenta retiene toda la tanda; el navegador ya reintenta
+        response = openai_client.with_options(timeout=40, max_retries=0).chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
@@ -10601,60 +10602,48 @@ def call_openai(prompt, max_tokens=1500):
         }
 
 
-# tipo -> (qué describe la tabla, de dónde salen las filas). Las filas son las MISMAS que publica el PDF, ya sin
-# textos ni cifras que señalen a alguien: el navegador no manda datos.
-TIPOS_RECOMENDACION = {
-    'genero': ('la distribución por sexo', lambda d, i: d['genero']),
-    'edad': ('la distribución por edad', lambda d, i: d['edad']),
-    'estadoCivil': ('la distribución por estado civil', lambda d, i: d['estadoCivil']),
-    'nivelEducativo': ('la distribución por nivel educativo', lambda d, i: d['nivelEducativo']),
-    'hijos': ('la distribución por número de hijos', lambda d, i: d['hijos']),
-    'ciudad': ('la distribución por ciudad de residencia', lambda d, i: d['ciudadResidencia']),
-    'profesion': ('la distribución por profesión u oficio', lambda d, i: d['profesionUOficio']),
-    'encuestaSalud': ('los síntomas y antecedentes que reportan los trabajadores', lambda d, i: i['sintomas'] + i['condiciones']),
-    'diagnosticos': ('los diagnósticos más comunes', lambda d, i: i['diagnosticos']),
-}
+MAX_TIPOS_IA = 6  # gráficos por petición: la IA los contesta a la vez
 
 
-def prompt_recomendacion(tipo, distribuciones, informe):
-    """Texto para la IA, o None si no hay nada publicable en esa sección. No lleva el nombre de la empresa."""
-    titulo, leer = TIPOS_RECOMENDACION[tipo]
-    filas = [f for f in leer(distribuciones, informe) if f['porcentaje'] is not None and not f.get('sinDato')][:15]
-    if not filas:
-        return None
-    tabla = '\n'.join(f"- {f['nombre']}: {f['porcentaje']:.1f}%" for f in filas)
-    cierre = ' Al final agrega un análisis breve de la población.' if tipo in ('encuestaSalud', 'diagnosticos') else ''
+def prompt_recomendacion(tipo, titulo, lineas):
+    """Texto para la IA sobre un gráfico. Solo lleva las cifras publicables y nunca el nombre de la empresa."""
+    tabla = '\n'.join(f'- {x}' for x in lineas)
+    cierre = ' Al final agrega un análisis breve de la población.' if tipo in ('sintomas', 'diagnosticos') else ''
     return (f'En el informe de condiciones de salud de una empresa, {titulo} es:\n{tabla}\n'
-            'Sugiere a LA EMPRESA hasta dos recomendaciones médico-laborales de una frase para los grupos principales.'
+            'Sugiere a LA EMPRESA hasta dos recomendaciones médico-laborales de una frase para los grupos principales, propias de ESTE gráfico.'
             f'{cierre} No hagas introducciones ni uses markdown. No supongas el tipo de cargos ni inventes cifras, exposiciones '
-            'ni causas laborales que no estén en estos datos. No sugieras contratar, excluir o tratar distinto a nadie por su '
-            'sexo, edad, estado civil, hijos o salud.')
+            'ni causas laborales que no estén en estos datos. No digas que alguien está sano ni que no tiene diagnósticos. No sugieras '
+            'contratar, excluir, identificar o tratar distinto a nadie por su sexo, edad, estado civil, hijos, lugar de vivienda, estrato o salud.')
 
 
 @app.route('/api/informe-recomendaciones-ia', methods=['POST'])
 @informe_acceso.requiere_personal
 def generar_recomendaciones_ia():
-    """Recomendaciones de IA para una sección. Body: { tipo, codEmpresa, fechaInicio, fechaFin }."""
+    """Recomendaciones de IA para varios gráficos. Body: { tipos: [...], codEmpresa, fechaInicio, fechaFin }.
+    Responde { recomendaciones: {tipo: texto}, fallidas: [tipo] }. El navegador no manda datos."""
     if not openai_client:
         return jsonify({'success': False, 'error': 'Las recomendaciones con IA no están configuradas.'}), 503
     data = request.get_json(silent=True) or {}
     parametros = _parametros_informe(data)
-    tipo = data.get('tipo')
-    if not parametros or tipo not in TIPOS_RECOMENDACION:
-        return jsonify({'success': False, 'error': 'Revisa la sección, el código de la empresa y las fechas.'}), 400
+    tipos = data.get('tipos')
+    if not parametros or not isinstance(tipos, list) or not 0 < len(tipos) <= MAX_TIPOS_IA or not all(isinstance(t, str) for t in tipos):
+        return jsonify({'success': False, 'error': 'Recarga la página y revisa el código de la empresa y las fechas.'}), 400
     try:
         negado = informe_acceso.negar_empresa(parametros[0])
         if negado:
             return jsonify({'success': False, 'error': negado}), 403
         datos, personas, estadisticas, informe = _calcular_informe(*parametros)
-        prompt = prompt_recomendacion(tipo, construir_distribuciones_pdf(estadisticas), informe) if informe['detalle'] else None
-        if not prompt:
-            return jsonify({'success': True, 'tipo': tipo, 'recomendacion': '', 'sinDatos': True})
-        resultado = call_openai(prompt) or {}
-        texto = resultado.get('content') or ''
-        if not resultado.get('success') or informe_salud.nombra_a_alguien(texto, datos['historias']):
-            return jsonify({'success': False, 'error': 'La IA no entregó una recomendación que se pueda usar.'})
-        return jsonify({'success': True, 'tipo': tipo, 'recomendacion': texto})
+        publicados = informe_salud.graficos(construir_distribuciones_pdf(estadisticas), informe) if informe['detalle'] else {}
+        pedir = [t for t in dict.fromkeys(tipos) if t in publicados]
+        with ThreadPoolExecutor(max_workers=MAX_TIPOS_IA) as hilos:
+            respuestas = list(hilos.map(lambda t: call_openai(prompt_recomendacion(t, *publicados[t]), 400) or {}, pedir))
+        recomendaciones = {}
+        for tipo, resultado in zip(pedir, respuestas):
+            texto = (resultado.get('content') or '').strip()
+            if resultado.get('success') and texto and not informe_salud.nombra_a_alguien(texto, datos['historias']) \
+                    and not informe_salud.niega_diagnosticos(texto):
+                recomendaciones[tipo] = texto
+        return jsonify({'success': True, 'recomendaciones': recomendaciones, 'fallidas': [t for t in pedir if t not in recomendaciones]})
     except Exception as e:
         logger.error(f"❌ Error generando recomendaciones IA: {type(e).__name__}")
         traceback.print_exc()

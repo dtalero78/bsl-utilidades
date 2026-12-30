@@ -71,6 +71,9 @@ h2 { font-size: 11.4pt; font-weight: 700; color: var(--noche); line-height: 1.25
 .calma .pista i { background: var(--palido); }
 .sin-dato .t { color: var(--tenue); } .sin-dato .t strong { font-weight: 500; } .sin-dato .pista i { background: #bccbd1; }
 .dos { columns: 2; column-gap: 8mm; }
+.mapa { display: table; table-layout: fixed; width: 100%; margin-top: 3mm; }
+.mapa > div { display: table-cell; vertical-align: middle; } .mapa > div:first-child { padding-right: 8mm; }
+.zonas { display: block; width: 100%; height: 82mm; }
 
 /* Columnas para lo que tiene orden (edad, estrato) */
 table.columnas { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 3mm; }
@@ -110,8 +113,12 @@ table.calor { width: calc(100% + 1.4mm); table-layout: fixed; border-collapse: s
 .aviso { background: #fdf6e7; border-radius: 2.5mm; padding: 3mm 4mm; font-size: 9pt; color: #5b4713; margin: 2.5mm 0 4mm; }
 .dato { font-size: 11.5pt; font-weight: 500; line-height: 1.45; margin-bottom: 4mm; }
 .libre { white-space: pre-line; }
-.reco { background: #eaf6f2; border-radius: 3.5mm; padding: 4mm 5mm; margin-bottom: 4mm; font-size: 9.2pt; }
-.reco h3 { font-size: 9.2pt; font-weight: 700; color: #0b5d45; margin-bottom: 1mm; break-after: avoid; }
+.reco { background: #eaf6f2; border-radius: 2.5mm; padding: 3mm 3.5mm; margin-top: 3.5mm; font-size: 8.8pt; line-height: 1.45; break-inside: avoid; }
+h2.grupo { margin: 6mm 0 1mm; } .grupo + .nota { margin-bottom: 3mm; }
+.norma { display: table; table-layout: fixed; width: 100%; border-top: .6pt solid var(--linea); padding: 1.7mm 0; break-inside: avoid; font-size: 9pt; line-height: 1.4; }
+.norma strong { display: table-cell; width: 54mm; padding-right: 5mm; font-weight: 600; } .norma span { display: table-cell; color: var(--suave); }
+.escala { font-size: 7.8pt; color: var(--tenue); text-align: center; margin-top: 2mm; } .escala i { display: inline-block; width: 6mm; height: 2.4mm; margin: 0 .3mm; }
+.reco h3 { font-size: 8.8pt; font-weight: 700; color: #0b5d45; margin-bottom: 1mm; break-after: avoid; }
 .reco p { white-space: pre-line; }
 .punto { position: relative; padding: 3.2mm 0 3.2mm 6.2mm; border-bottom: .6pt solid var(--linea); break-inside: avoid; font-size: 10.2pt; line-height: 1.5; }
 .punto i { position: absolute; left: 0; top: 4.7mm; width: 2.2mm; height: 2.2mm; border-radius: 1.1mm; background: var(--verde); }
@@ -141,7 +148,8 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 {%- macro pct(v) -%}
 {%- if v > 0 and v < 0.1 -%}&lt; 0,1&nbsp;%{%- else -%}{{ ('%.1f'|format(v))|replace('.', ',') }}&nbsp;%{%- endif -%}
 {%- endmacro %}
-{%- set normales = ['Audición normal', 'Hasta 25 dB en los dos oídos', 'Normal', 'Sin hallazgos', 'En el rango esperado', 'Sin alteración'] %}
+{%- set normales = ['Audición normal', 'Hasta 25 dB en los dos oídos', 'Normal', 'Sin hallazgos', 'En el rango esperado', 'Sin alteración',
+    'Puntaje bajo', 'Puntaje en el rango normal', 'Sin indicios en el cuestionario'] %}
 
 {% macro barras(filas, clase='') %}
 <div class="barras {{ clase }}">
@@ -166,7 +174,22 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
 <p class="leyenda">{% for f in filas %}<span><i style="background: {{ colores[loop.index0] }}"></i>{{ f.nombre }}{% if f.porcentaje < 16 %} {{ pct(f.porcentaje) }}{% endif %}</span>{% endfor %}</p>
 {% endmacro %}
 
-{% macro reco(texto, de) %}{% if texto %}<div class="reco"><h3>Recomendaciones según {{ de }}</h3><p>{{ texto }}</p></div>{% endif %}{% endmacro %}
+{% macro mapa(m) %}
+{% set tonos = ['#eef2f4', '#cfe3ec', '#9cc5d6', '#62a2bc', '#2a7f9f', '#00526f'] %}
+<svg class="zonas" viewBox="-6 -6 {{ m.ancho + 12 }} {{ m.alto + 12 }}" xmlns="http://www.w3.org/2000/svg">
+    {% for z in m.zonas %}<path d="{{ z.d }}" fill="{{ tonos[z.tono] }}" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>{% endfor %}
+    {% for z in m.zonas if z.puesto %}<text x="{{ z.x }}" y="{{ z.y + 12 }}" text-anchor="middle" font-family="Figtree" font-weight="700" font-size="36" fill="{{ '#ffffff' if z.tono >= 4 else '#06303f' }}">{{ z.puesto }}</text>{% endfor %}
+</svg>
+<p class="escala">Menos {% for t in tonos[1:] %}<i style="background: {{ t }}"></i>{% endfor %} Más</p>
+{% endmacro %}
+
+{# Va dentro de la tarjeta de su gráfico #}
+{% macro reco(tipo) %}{% if recomendaciones_ia.get(tipo) %}<div class="reco"><h3>Recomendaciones</h3><p>{{ recomendaciones_ia[tipo] }}</p></div>{% endif %}{% endmacro %}
+{% macro prueba(p) %}<div class="tarjeta"><h2>{{ p.nombre }}</h2>
+        <p class="nota">Con resultado: {{ pct(p.cobertura) }} de los evaluados</p>
+        {% if p.filas %}{{ barras(p.filas) }}{% elif p.vacio %}<p class="aviso">{{ p.vacio }}</p>{% else %}<p class="aviso">El resultado no se publica porque permitiría identificar a las personas.</p>{% endif %}
+        {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}{{ reco(p.id) }}</div>{% endmacro %}
+{% macro pruebas(lista) %}{% for par in lista|batch(2) %}<div class="fila">{% for p in par %}{{ prueba(p) }}{% endfor %}{% if par|length == 1 %}<div class="hueco"></div>{% endif %}</div>{% endfor %}{% endmacro %}
 {% macro seccion(letra, titulo) %}<h1 class="seccion" id="s-{{ letra }}"><b>{{ letra }}</b>{{ titulo }}</h1>{% endmacro %}
 
 {% macro calor(columnas, valor) %}
@@ -210,8 +233,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% set cifras = [] %}
     {% for f in informe.sintomas if f.porcentaje is not none %}{% if loop.first %}{{ cifras.append((f.porcentaje, 'reporta ' + f.nombre|lower)) or '' }}{% endif %}{% endfor %}
     {% for f in informe.sve if f.porcentaje is not none %}{% if loop.first %}{{ cifras.append((f.porcentaje, 'tiene hallazgos del grupo ' + f.nombre|lower)) or '' }}{% endif %}{% endfor %}
-    {% if informe.evento_laboral is not none %}{{ cifras.append((informe.evento_laboral, 'declara una enfermedad laboral o un accidente de trabajo')) or '' }}{% endif %}
-    {% if informe.sin_diagnostico is not none %}{{ cifras.append((informe.sin_diagnostico, 'no tiene un diagnóstico registrado')) or '' }}{% endif %}
+    {% if informe.evento_laboral %}{{ cifras.append((informe.evento_laboral, 'declara una enfermedad laboral o un accidente de trabajo')) or '' }}{% endif %}
     <p class="entrada">Porcentajes de los trabajadores evaluados en el período. En lo que se preguntó en la encuesta, de quienes respondieron.</p>
     {% if cifras %}<div class="cifras">{% for v, t in cifras %}<div class="cifra"><strong>{{ pct(v) }}</strong><span>{{ t }}</span></div>{% endfor %}</div>{% endif %}
     {% else %}
@@ -219,6 +241,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% endif %}
     <div class="indice">
         <h2 style="margin-bottom: 2mm">Contenido, según el artículo 20 de la Resolución 1843 de 2025</h2>
+        <a href="#marco-legal"><b>·</b><span>Marco legal</span></a>
         {% for item in info_teorica.contenidoInforme %}{% set letra = 'abcdefgh'[loop.index0] %}
         <a href="#s-{{ letra if informe.detalle or letra == 'a' else 'b' }}"><b>{{ letra }}</b><span>{{ item }}</span></a>{% endfor %}
     </div>
@@ -237,34 +260,40 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     {% for par in info_teorica.conceptosMedicos|batch(2) %}<div class="fila">{% for c in par %}<div class="tarjeta concepto"><h3><i class="c-{{ c.color }}"></i>{{ c.concepto }}</h3><p>{{ c.descripcion }}</p></div>{% endfor %}</div>{% endfor %}
 </div>
 
+<!-- MARCO LEGAL -->
+<div class="salto">
+    <h1 class="seccion" id="marco-legal">Marco legal</h1>
+    <p class="entrada">Normas colombianas que sustentan este informe y las acciones que se derivan de él.</p>
+    {% for g in info_teorica.marcoLegal %}<h2 class="grupo" style="margin-bottom: 2mm">{{ g.grupo }}</h2>
+    {% for norma, trata in g.normas %}<div class="norma"><strong>{{ norma }}</strong><span>{{ trata }}</span></div>{% endfor %}{% endfor %}
+</div>
+
 <!-- a) -->
-<div class="salto parte">
+<div class="parte" style="margin-top: 11mm">
     {{ seccion('a', 'Información sociodemográfica') }}
     {% if distribuciones %}
     <p class="nota" style="margin: -2mm 0 4mm">Porcentaje de los trabajadores evaluados. «No reporta» son quienes no diligenciaron el dato. Las categorías con menos de tres personas se unen.</p>
     <div class="fila">
-        <div class="tarjeta"><h2>Sexo</h2>{{ sexo(distribuciones.genero) }}</div>
-        <div class="tarjeta"><h2>Edad</h2><p class="nota">Años cumplidos</p>{{ columnas(distribuciones.edad) }}</div>
+        <div class="tarjeta"><h2>Sexo</h2>{{ sexo(distribuciones.genero) }}{{ reco('genero') }}</div>
+        <div class="tarjeta"><h2>Edad</h2><p class="nota">Años cumplidos</p>{{ columnas(distribuciones.edad) }}{{ reco('edad') }}</div>
     </div>
-    {{ reco(recomendaciones_ia.genero, 'el sexo') }}{{ reco(recomendaciones_ia.edad, 'la edad') }}
     <div class="fila">
-        <div class="tarjeta"><h2>Estado civil</h2>{{ barras(distribuciones.estadoCivil) }}</div>
-        <div class="tarjeta"><h2>Nivel educativo</h2>{{ barras(distribuciones.nivelEducativo) }}</div>
+        <div class="tarjeta"><h2>Estado civil</h2>{{ barras(distribuciones.estadoCivil) }}{{ reco('estadoCivil') }}</div>
+        <div class="tarjeta"><h2>Nivel educativo</h2>{{ barras(distribuciones.nivelEducativo) }}{{ reco('nivelEducativo') }}</div>
     </div>
-    {{ reco(recomendaciones_ia.estadoCivil, 'el estado civil') }}{{ reco(recomendaciones_ia.nivelEducativo, 'el nivel educativo') }}
     <div class="fila">
-        <div class="tarjeta"><h2>Número de hijos</h2>{{ barras(distribuciones.hijos) }}</div>
+        <div class="tarjeta"><h2>Número de hijos</h2>{{ barras(distribuciones.hijos) }}{{ reco('hijos') }}</div>
         <div class="tarjeta"><h2>Estrato socioeconómico</h2>
-            {% if informe.estrato %}{{ columnas(informe.estrato) }}{% else %}<p class="aviso">El estrato no se preguntó en las evaluaciones de este período.</p>{% endif %}</div>
+            {% if informe.estrato %}{{ columnas(informe.estrato) }}{% if informe.estrato_nota %}<p class="nota" style="margin-top: 3mm">{{ informe.estrato_nota }}</p>{% endif %}{% else %}<p class="aviso">No hay datos del estrato en las evaluaciones de este período.</p>{% endif %}{{ reco('estrato') }}</div>
     </div>
-    {{ reco(recomendaciones_ia.hijos, 'el número de hijos') }}
     <div class="fila">
-        <div class="tarjeta"><h2>Ciudad de residencia</h2>{{ barras(distribuciones.ciudadResidencia) }}</div>
-        {% if informe.hogar %}<div class="tarjeta"><h2>Personas en el hogar</h2><p class="nota">Incluido el trabajador</p>{{ barras(informe.hogar) }}</div>{% endif %}
+        <div class="tarjeta"><h2>Ciudad de residencia</h2>{{ barras(distribuciones.ciudadResidencia) }}{{ reco('ciudad') }}</div>
+        {% if informe.hogar %}<div class="tarjeta"><h2>Personas en el hogar</h2><p class="nota">Incluido el trabajador</p>{{ barras(informe.hogar) }}{{ reco('hogar') }}</div>{% endif %}
     </div>
-    {{ reco(recomendaciones_ia.ciudad, 'la ciudad') }}
-    <div class="tarjeta"><h2>Profesión u oficio</h2><p class="nota">Declarado por el trabajador</p>{{ barras(distribuciones.profesionUOficio, 'dos') }}</div>
-    {{ reco(recomendaciones_ia.profesion, 'la profesión u oficio') }}
+    {% for m in informe.mapas %}<div class="tarjeta"><h2>Dónde viven en {{ m.ciudad }}, por {{ m.etiqueta }}</h2>
+        <p class="nota">Porcentaje de los trabajadores ubicados por su dirección en {{ m.ciudad }}, que son el {{ pct(m.cobertura) }} de los evaluados. Sin color: sin datos suficientes para mostrar la zona.</p>
+        <div class="mapa"><div>{{ mapa(m) }}</div><div>{{ barras(m.filas) }}</div></div>{{ reco('mapa' + m.id) }}</div>{% endfor %}
+    <div class="tarjeta"><h2>Profesión u oficio</h2><p class="nota">Declarado por el trabajador</p>{{ barras(distribuciones.profesionUOficio, 'dos') }}{{ reco('profesion') }}</div>
     {% else %}<p class="aviso">Se evaluaron muy pocas personas para publicar estos datos sin identificarlas.</p>{% endif %}
 </div>
 
@@ -280,7 +309,7 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     <p class="dato">{{ informe.evento_texto }}</p>
     {% if informe.hay_antecedentes %}
     <div class="tarjeta"><h2>Factores de riesgo en trabajos anteriores</h2>
-        <p class="nota">Respondió el {{ pct(informe.antecedentes_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.antecedentes, 'dos') }}</div>
+        <p class="nota">Respondió el {{ pct(informe.antecedentes_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.antecedentes, 'dos') }}{{ reco('antecedentes') }}</div>
     {% else %}<p class="aviso">Los factores de riesgo de trabajos anteriores no se registraron de forma tabulable en este período.</p>{% endif %}
 </div>
 
@@ -290,48 +319,43 @@ ul.objetivos li { break-inside: avoid; border-top: .7pt solid var(--linea); padd
     <p class="nota" style="margin: -2mm 0 4mm">En las tablas por cargo, «—» significa menos de 3 casos, pocas respuestas o una cifra reservada para no identificar a nadie. Un tono más oscuro indica un porcentaje mayor.</p>
     {% if informe.hay_exposicion %}
     <div class="tarjeta"><h2>Lo que manifiestan los trabajadores</h2>
-        <p class="nota">Respondió el {{ pct(informe.exposicion_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.exposicion, 'dos') }}</div>
-    <div class="tarjeta"><h2>Riesgos que señala cada cargo</h2>{{ calor(factores_columnas, 'riesgos') }}</div>
+        <p class="nota">Respondió el {{ pct(informe.exposicion_cobertura) }} de los evaluados. Una persona puede señalar varios.</p>{{ barras(informe.exposicion, 'dos') }}{{ reco('exposicion') }}</div>
+    <div class="tarjeta"><h2>Riesgos que señala cada cargo</h2>{{ calor(factores_columnas, 'riesgos') }}{{ reco('riesgosCargo') }}</div>
     {% else %}<p class="aviso">Los factores de riesgo del cargo actual no se registraron de forma tabulable en este período.</p>{% endif %}
     {% if exposicion_empresa %}<div class="tarjeta"><h2>Exposición informada por la empresa</h2><p class="nota">Matriz de peligros o perfiles de cargo</p><p class="libre" style="margin-top: 2mm">{{ exposicion_empresa }}</p></div>{% endif %}
     <div class="tarjeta"><h2>Síntomas por cargo</h2><p class="nota">Sobre quienes respondieron cada pregunta</p>
-        {{ calor([('Parte de la población', 'poblacion'), ('Dolor de espalda u hormigueos', 'sintoma_osteo'), ('Molestia por ruido', 'sintoma_ruido'), ('Problemas de sueño', 'sintoma_sueno')], '') }}</div>
+        {{ calor([('Parte de la población', 'poblacion'), ('Dolor de espalda u hormigueos', 'sintoma_osteo'), ('Molestia por ruido', 'sintoma_ruido'), ('Problemas de sueño', 'sintoma_sueno')], '') }}{{ reco('sintomasCargo') }}</div>
     <div class="tarjeta"><h2>Hallazgos objetivos por cargo</h2><p class="nota">Diagnósticos del médico y pruebas alteradas, sobre quienes tienen resultado</p>
-        {{ calor([('Audiometría alterada', 'audio'), ('Visión alterada', 'visual'), ('Diagnóstico osteomuscular', 'dx_osteo'), ('Con algún diagnóstico', 'dx')], '') }}</div>
+        {{ calor([('Audiometría alterada', 'audio'), ('Visión alterada', 'visual'), ('Diagnóstico osteomuscular', 'dx_osteo'), ('Con algún diagnóstico', 'dx')], '') }}{{ reco('hallazgosCargo') }}</div>
 </div>
 
 <!-- d) -->
 <div class="parte">
     {{ seccion('d', 'Sintomatología reportada') }}
     <p class="nota" style="margin: -2mm 0 4mm">Una persona puede reportar varias condiciones, por eso no suman 100 %.</p>
-    {% if informe.sintomas %}<div class="tarjeta"><h2>Síntomas</h2>{{ barras(informe.sintomas, 'dos') }}</div>
+    {% if informe.sintomas %}<div class="tarjeta"><h2>Síntomas</h2>{{ barras(informe.sintomas, 'dos') }}{{ reco('sintomas') }}</div>
     {% else %}<p class="aviso">No hay respuestas suficientes sobre síntomas, o ningún trabajador los reportó.</p>{% endif %}
-    {% if informe.condiciones %}<div class="tarjeta"><h2>Antecedentes de salud y hábitos</h2>{{ barras(informe.condiciones, 'dos') }}</div>{% endif %}
-    {{ reco(recomendaciones_ia.encuestaSalud, 'la encuesta de salud') }}
+    {% if informe.condiciones %}<div class="tarjeta"><h2>Antecedentes de salud y hábitos</h2>{{ barras(informe.condiciones, 'dos') }}{{ reco('condiciones') }}</div>{% endif %}
 </div>
 
 <!-- e) -->
 <div class="parte">
     {{ seccion('e', 'Resultados generales de las pruebas') }}
-    {% for par in informe.pruebas|batch(2) %}<div class="fila">{% for p in par %}<div class="tarjeta"><h2>{{ p.nombre }}</h2>
-        <p class="nota">Con resultado: {{ pct(p.cobertura) }} de los evaluados</p>
-        {% if p.filas %}{{ barras(p.filas) }}{% else %}<p class="aviso">El resultado no se publica porque permitiría identificar a las personas.</p>{% endif %}
-        {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}</div>{% endfor %}{% if par|length == 1 %}<div class="hueco"></div>{% endif %}</div>
-    {% else %}<p class="aviso">No hay pruebas complementarias con resultados suficientes para publicarlos sin identificar a las personas.</p>{% endfor %}
+    {{ pruebas(informe.pruebas) }}
+    {% if informe.psicologicas %}<h2 class="grupo">Pruebas psicológicas</h2><p class="nota">De quienes las presentaron. No reemplazan la batería de riesgo psicosocial.</p>
+    {{ pruebas(informe.psicologicas) }}{% endif %}
+    {% if not informe.pruebas and not informe.psicologicas %}<p class="aviso">No hay pruebas complementarias con resultados suficientes para publicarlos sin identificar a las personas.</p>{% endif %}
 </div>
 
 <!-- f) -->
 <div class="parte">
     <div{% if informe.diagnosticos|length + informe.sve|length < 18 %} class="junto"{% endif %}>
     {{ seccion('f', 'Diagnósticos identificados') }}
-    <p class="dato">{% if informe.sin_diagnostico is not none %}El {{ pct(informe.sin_diagnostico) }} de los trabajadores evaluados no tiene un diagnóstico registrado.
-        {% else %}La proporción de trabajadores con diagnóstico no se publica porque permitiría identificarlos.{% endif %}</p>
     {% if informe.diagnosticos or informe.sve %}<div class="fila">
-        {% if informe.diagnosticos %}<div class="tarjeta"><h2>Diagnósticos</h2><p class="nota">Registrados por el médico</p>{{ barras(informe.diagnosticos) }}</div>{% endif %}
-        {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}</div>{% endif %}
-    </div>{% endif %}
+        {% if informe.diagnosticos %}<div class="tarjeta"><h2>Diagnósticos</h2><p class="nota">Registrados por el médico</p>{{ barras(informe.diagnosticos) }}{{ reco('diagnosticos') }}</div>{% endif %}
+        {% if informe.sve %}<div class="tarjeta"><h2>Vigilancia por sistema</h2><p class="nota">Con diagnóstico del sistema o, en visual y auditivo, con una prueba alterada</p>{{ barras(informe.sve) }}{{ reco('sve') }}</div>{% endif %}
+    </div>{% else %}<p class="aviso">No hay diagnósticos para presentar en este período.</p>{% endif %}
     </div>
-    {{ reco(recomendaciones_ia.diagnosticos, 'los diagnósticos') }}
 </div>
 
 <!-- g) y h) -->
