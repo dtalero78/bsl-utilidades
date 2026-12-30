@@ -17,9 +17,8 @@ COLUMNAS_FORMULARIO_EXCEL = [
 _SIN_TRAER = {'foto', 'firma', 'firma_url', 'foto_url', 'direccion', 'lat', 'lng', 'consentimiento_ip',
               'consentimiento_user_agent', 'celular', 'email'}
 
-# cooc37 está en la calificación, pero el cuestionario nunca la preguntó y no existe como columna
 _PREGUNTAS_ADC = [p for escala in (ANSIEDAD_ITEMS, DEPRESION_ITEMS, CONGRUENCIA_ITEMS) for items in escala.values()
-                  for p, _ in items if p != 'cooc37']
+                  for p, _ in items]
 _ITEMS_SCL90 = ', '.join(f"NULLIF(item{i}::text, '')" for i in range(1, 91))
 
 

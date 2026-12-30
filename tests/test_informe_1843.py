@@ -544,7 +544,7 @@ def adc(i, mal=False, **k):
     for items in (*ANSIEDAD_ITEMS.values(), *DEPRESION_ITEMS.values()):
         fila.update({p: 'De acuerdo' if (d == 'DA') == mal else 'En desacuerdo' for p, d in items})
     for items in CONGRUENCIA_ITEMS.values():
-        fila.update({p: 'De acuerdo' if d == 'DA' else 'En desacuerdo' for p, d in items if p != 'cooc37'})
+        fila.update({p: 'De acuerdo' if d == 'DA' else 'En desacuerdo' for p, d in items})
     return {**fila, **k}
 
 
@@ -588,6 +588,22 @@ def test_adc_mismos_cortes_del_certificado_y_sin_contestar():
     assert S.perfil_adc(media)['ansiedad'] == 'alta' and S.perfil_adc({**media, 'cod_empresa': 'SITEL'})['ansiedad'] == 'normal'
     assert S.perfil_scl90({'interpretacion': '{"SOM": "ALTO"}'}) is None and S.perfil_scl90({'interpretacion': None}) is None
     assert S.perfil_scl90({**scl(0), 'sin_responder': 10}) is None and S.perfil_scl90({**scl(0), 'sin_responder': 2})
+
+
+def test_congruencia_ocupacional_usa_toda_la_escala():
+    from adc_scoring import CONGRUENCIA_ITEMS, calcular_perfil_adc
+    puntos = ['En desacuerdo', 'Medianamente en desacuerdo', 'Medianamente de acuerdo', 'De acuerdo']
+
+    def area(a, b):  # a y b: puntos de los dos ítems de conducta ocupacional (cooc39 puntúa al revés)
+        return calcular_perfil_adc(adc(0, cooc39=puntos[3 - a], cooc40=puntos[b]))['congruencia']['areas']['Ocupacional']
+    assert [area(min(3, c), max(0, c - 3))['conducta']['raw'] for c in range(7)] == [0, 2, 3, 5, 6, 8, 9]  # igual que la plataforma
+    assert area(3, 3)['congruencia'] == 'MUY ALTO' and area(0, 0)['congruencia'] == 'MUY BAJO' and area(1, 0)['congruencia'] == 'MUY BAJO'
+    assert 'cooc37' not in repr(CONGRUENCIA_ITEMS)
+    # Sin contestar no es «muy alto»: no se califica, y esa persona no entra en la congruencia del informe
+    for vacio in ({'cooc39': None}, {'cooc39': '', 'cooc40': None}, {'coov32': None}):
+        assert calcular_perfil_adc(adc(0, **vacio))['congruencia']['areas']['Ocupacional'] == {
+            'congruencia': 'SIN CALIFICAR', **{x: {'raw': '—', 'estandarizado': '—', 'nivel': 'SIN CALIFICAR', 'interpretacion': ''} for x in ('valoracion', 'conducta')}}
+        assert 'congruencia' not in S.perfil_adc(adc(0, **vacio)) and set(S.perfil_adc(adc(0))['congruencia']) == {a for a, _ in S.AREAS_CONGRUENCIA}
 
 
 def test_la_tabla_por_cargo_no_dice_cuantos_tienen_algun_diagnostico(app):

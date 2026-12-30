@@ -20,7 +20,7 @@ import os
 import re
 import unicodedata
 
-from adc_scoring import ANSIEDAD_ITEMS, CONGRUENCIA_ITEMS, DEPRESION_ITEMS, calcular_perfil_adc
+from adc_scoring import ANSIEDAD_ITEMS, DEPRESION_ITEMS, calcular_perfil_adc
 
 MINIMO_GRUPO = 5   # personas: por debajo no se publica el detalle de salud de un grupo
 MINIMO_CASOS = 3   # personas: por debajo una condición va en «Otros»
@@ -371,9 +371,8 @@ SCL90 = [
 ]
 RESERVADO = 'Menos de tres personas con puntaje alto, o una cifra reservada para no identificar a nadie.'
 SCL90_ESPERADO = 15  # %: alto es pasar el percentil 85, así que hasta ahí es lo que se espera en cualquier población
-# La congruencia ocupacional no se publica: la calificación cuenta una pregunta que el cuestionario no hace (cooc37)
-AREAS_CONGRUENCIA = [('Familia', 'familia', 'Familia'), ('Relaciones', 'relacion', 'Relaciones con los demás'),
-                     ('Autocuidado', 'autocuidado', 'Cuidado de sí mismo')]
+AREAS_CONGRUENCIA = [('Familia', 'Familia'), ('Relaciones', 'Relaciones con los demás'),
+                     ('Autocuidado', 'Cuidado de sí mismo'), ('Ocupacional', 'Ocupación y proyectos')]
 
 
 def perfil_scl90(fila):
@@ -403,8 +402,9 @@ def perfil_adc(fila):
         salida['ansiedad'] = 'alta' if puntaje > tope else 'normal' if puntaje >= 8 else 'baja'
     if completa(*DEPRESION_ITEMS.values()):
         salida['depresion'] = 'alta' if p['depresion']['general']['estandarizado'] > 17 else 'normal'
-    if completa(*(CONGRUENCIA_ITEMS[f'{c}_{x}'] for _, c, _ in AREAS_CONGRUENCIA for x in ('valoracion', 'conducta'))):
-        salida['congruencia'] = {a: p['congruencia']['areas'][a]['congruencia'] in ('ALTO', 'MUY ALTO') for a, _, _ in AREAS_CONGRUENCIA}
+    areas = {a: p['congruencia']['areas'][a]['congruencia'] for a, _ in AREAS_CONGRUENCIA}
+    if 'SIN CALIFICAR' not in areas.values():  # las cuatro o ninguna: así todas se calculan sobre las mismas personas
+        salida['congruencia'] = {a: nivel in ('ALTO', 'MUY ALTO') for a, nivel in areas.items()}
     return salida or None
 
 
@@ -426,11 +426,11 @@ def resultados_psicologicos(personas):
             salida.append({**prueba, 'vacio': RESERVADO})
     con = [a['congruencia'] for a in adc if a.get('congruencia')]
     if len(con) >= MINIMO_GRUPO:
-        filas = [{'nombre': et, 'porcentaje': celda(sum(1 for c in con if c[a]), len(con)) or None} for a, _, et in AREAS_CONGRUENCIA]  # el 0 señala a todos
+        filas = [{'nombre': et, 'porcentaje': celda(sum(1 for c in con if c[a]), len(con)) or None} for a, et in AREAS_CONGRUENCIA]  # el 0 señala a todos
         salida.append({
             'id': 'congruencia', 'nombre': 'Congruencia alta entre lo que valora y lo que hace', 'cobertura': pct(len(con), total),
             'filas': filas if any(f['porcentaje'] is not None for f in filas) else [],
-            'nota': 'Compara la importancia que la persona da a cada área de su vida con lo que hace en ella. Un porcentaje mayor es más favorable.'})
+            'nota': 'Compara la importancia que la persona da a cada área de su vida con lo que hace en ella. Alta quiere decir que coinciden, no que el área le importe mucho.'})
     con = [p['scl90'] for p in personas if p['scl90']]
     if len(con) >= MINIMO_GRUPO:
         filas, _ = _publicar_casos([(et, sum(1 for s in con if s[d] == 'ALTO'), len(con)) for d, et in SCL90], '')
